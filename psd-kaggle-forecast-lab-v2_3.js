@@ -12,8 +12,8 @@
   const results = document.getElementById("psd-kaggle-feed-results");
   const counts = document.getElementById("psd-kaggle-feed-counts");
   const table = document.getElementById("psd-kaggle-feed-rows");
-  const API_BASE = "https://fupexuonvzakoguucglk.supabase.co";
-  const PUBLIC_KEY = "sb_publishable_70UGBdI_7955Ej6tK01awQ_DljLC6sv";
+  const API_BASE = "https://api-contabo.publicsentimentdash.com";
+  const PUBLIC_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk1NDk3Mjk2LCJleHAiOjE5NTMxNzcyOTZ9.sVPqK_NvCWUsQcV3eA-QE9lgLsfqsZBRVYDIMD7S1co";
   const maxBytes = 3 * 1024 * 1024;
   let manualMode = false;
   let fingerprint = "";
