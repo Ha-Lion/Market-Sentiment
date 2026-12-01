@@ -1,7 +1,7 @@
 (function(){
   "use strict";
 
-  const FEED_URL="https://fupexuonvzakoguucglk.supabase.co/functions/v1/economic-calendar-feed";
+  const FEED_URL="https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed";
   const MAJOR_COUNTRIES=["US","EU","GB","JP","CA","CN","AU","CH","NZ"];
 
   const grid=document.getElementById("watchlist-grid");
