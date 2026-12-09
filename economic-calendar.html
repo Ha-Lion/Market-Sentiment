@@ -1244,6 +1244,7 @@
     function flagImageUrl(code){
       const c=String(code||"").toLowerCase();
       if(!c) return "";
+      if(c==="ww") return "";
       if(c==="eu") return "https://flagcdn.com/w40/eu.png";
       return `https://flagcdn.com/w40/${c}.png`;
     }
@@ -1255,6 +1256,7 @@
     }
 
     function countryName(code){
+      if(code==="WW")return "Global";
       if(code==="EU") return "Euro Area";
       if(code==="CA") return "CA";
       try{return new Intl.DisplayNames(["en"],{type:"region"}).of(code)||code;}catch{return code;}
@@ -1264,7 +1266,7 @@
       const host=document.getElementById("all-country-checkboxes");
       if(!host) return;
       const q=filterText.trim().toLowerCase();
-      const codes=["EU",...ALL_COUNTRY_CODES]
+      const codes=["EU","WW",...ALL_COUNTRY_CODES]
         .filter(code=>!q || countryName(code).toLowerCase().includes(q) || code.toLowerCase().includes(q))
         .sort((a,b)=>countryName(a).localeCompare(countryName(b)));
       host.innerHTML=codes.map(code=>`
@@ -1798,6 +1800,12 @@
       calendarFormatters.set(key,formatter);
       return formatter;
     }
+    // PSDID-native events keep the source's calendar day when no exact time is known.
+    function psdidDateOnly(e){return Boolean(e?.psdid && e.time_mode==="date_only" && /^\d{4}-\d{2}-\d{2}$/.test(e.native_day||""));}
+    function eventDayKey(e){return psdidDateOnly(e)?e.native_day:dayKey(parseProviderDate(e.date));}
+    function eventTimeText(e){return psdidDateOnly(e)?"TBA":timeText(parseProviderDate(e.date));}
+    function eventDayLabel(e){return psdidDateOnly(e)?new Intl.DateTimeFormat("en-US",{timeZone:"UTC",weekday:"long",month:"short",day:"numeric",year:"numeric"}).format(new Date(e.native_day+"T12:00:00Z")):dayLabel(parseProviderDate(e.date));}
+    function eventUpcoming(e,now){return psdidDateOnly(e)?e.native_day>=dateKeyInTimezone(new Date(now),settings.timezone):(parseProviderDate(e.date)?.getTime()||0)>=now;}
     function timeText(d){
       if(!d)return "—";
       try{return calendarDateFormatter("time",settings.timezone).format(d);}
@@ -1944,10 +1952,10 @@
       for(const e of allEvents){
         const date=parseProviderDate(e.date);
         if(!date)continue;
-        const day=dateKeyInTimezone(date,settings.timezone);
+        const day=eventDayKey(e);
         if(day<selectedRange.start||day>selectedRange.end)continue;
-        if(upcomingOnly&&date.getTime()<now)continue;
-        if(!countries.has(e.country_code)||(quickCountry&&e.country_code!==quickCountry))continue;
+        if(upcomingOnly&&!eventUpcoming(e,now))continue;
+        if((!countries.has(e.country_code)&&!(e.psdid&&e.country_code==="WW"))||(quickCountry&&e.country_code!==quickCountry))continue;
         const impact=impactFromImportance(e.importance);
         if(!impacts.has(impact)||(quickImpact&&impact!==quickImpact))continue;
         const category=classifyEvent(e);
@@ -2075,6 +2083,7 @@
     }
     function calendarDisplayUnit(e){
       const existing=String(e?.unit??"").trim();
+      if(e?.psdid)return existing;
       if(existing){
         // Keep explicit provider frequencies, including "y/y %" and "percentage change".
         const period=economicPeriod(existing);
@@ -2301,7 +2310,7 @@
       rebuildQuickFilters();
       const rows=visibleEvents();
       const now=Date.now();
-      const next=rows.find(e=>(parseProviderDate(e.date)?.getTime()||0)>=now)||null;
+      const next=rows.find(e=>!psdidDateOnly(e)&&eventUpcoming(e,now))||null;
 
       document.getElementById("stat-events").textContent=rows.length;
       document.getElementById("stat-high").textContent=rows.filter(e=>impactFromImportance(e.importance)==="high").length;
@@ -2319,22 +2328,22 @@
       let html="";
       for(const e of rows){
         const d=parseProviderDate(e.date);
-        const dk=dayKey(d);
+        const dk=eventDayKey(e);
         if(dk!==lastDay){
-          html+=`<tr class="ec-day-row" data-ec-row-key="day:${esc(dk)}"><td colspan="13">${esc(dayLabel(d))}</td></tr>`;
+          html+=`<tr class="ec-day-row" data-ec-row-key="day:${esc(dk)}"><td colspan="13">${esc(eventDayLabel(e))}</td></tr>`;
           lastDay=dk;
         }
         const impact=impactFromImportance(e.importance);
         const c=displayCountry(e);        const assets=relevantAssets(e);
         html+=`
-          <tr class="${d && d.getTime()<now?'ec-past-row':''}" data-ec-row-key="event:${esc(eventUIKey(e))}">
-            <td class="ec-time">${esc(timeText(d))}</td>
+          <tr class="${d && !eventUpcoming(e,now)?'ec-past-row':''}" data-ec-row-key="event:${esc(eventUIKey(e))}">
+            <td class="ec-time">${esc(eventTimeText(e))}</td>
             <td><span class="ec-country" title="${esc(c.name)}">${flagMarkup(c.code,c.name)}<strong>${esc(c.code==="GB"?"UK":c.code||"—")}</strong></span></td>
             <td><span class="impact ${impact}">${impact[0].toUpperCase()+impact.slice(1)}</span></td>
             <td class="ec-event">
               <button class="ec-event-link" type="button" data-open-event="${esc(eventUIKey(e))}">${esc(calendarEventDisplayName(e))}</button>
               <button class="psd-glossary-info" type="button" aria-label="Explain this economic event" aria-expanded="false" data-economic-glossary="${esc(eventUIKey(e))}">i</button>
-              <small>${esc(classifyEvent(e))}</small>
+              <small>${esc(classifyEvent(e))}${e.psdid?` · ${esc(e.psdid)}${e.native_status==="Review"?" · Review":""}`:""}</small>
             </td>
             <td><span class="ec-spark-empty" data-spark-event="${esc(eventUIKey(e))}">…</span></td>
             <td class="value muted"${previousReleaseLabel(e)}>${previousReleaseDisplay(e)}</td>
@@ -2458,7 +2467,7 @@
 
     function updateCountdown(){
       const now=Date.now();
-      const next=visibleEvents().find(e=>(parseProviderDate(e.date)?.getTime()||0)>=now);
+      const next=visibleEvents().find(e=>!psdidDateOnly(e)&&eventUpcoming(e,now));
       const badge=document.getElementById("countdown-badge");
       if(!next){ badge.textContent="Next event: —"; return; }
       const ms=parseProviderDate(next.date).getTime()-now;
@@ -2475,6 +2484,7 @@
     }
 
     function historyKey(e){
+      if(e.psdid)return "psdid:"+String(e.psdid);
       const base=String(e.series_id||e.eventId||`${normalizedCountryCode(e)}|${e.event||e.category}`);
       // AU historical source/period can differ across releases; don't reuse old sparse cached charts.
       return normalizedCountryCode(e)==="AU" ? base+"|au-12m-v2|"+String(e.reference||e.date||"").slice(0,16) : base;
@@ -2525,11 +2535,11 @@
 
       let result={history:[],mode:"unavailable"};
       try{
-        const res=await fetch(DETAIL_HISTORY_URL,{
+        const res=await fetch(e.psdid?FEED_URL:DETAIL_HISTORY_URL,{
           method:"POST",
           cache:"no-store",
           headers:{"content-type":"application/json"},
-          body:JSON.stringify({
+          body:JSON.stringify(e.psdid?{action:"psdid_history",psdid:e.psdid}:{
             event:(normalizedCountryCode(e)==="US" && /^jobless\s+claims$/i.test(String(e.event||"").trim())) ? "Initial Jobless Claims" : (e.event||e.category),
             indicator_id:officialHistoryIndicator(e),
             series_id:e.series_id||e.eventId||"",
@@ -3188,6 +3198,7 @@
       const generation=eventDetailSequence;
       const isCurrent=()=>activeModalEvent===e&&eventDetailSequence===generation;
       if(!isCurrent())return;
+      if(psdidDateOnly(e)){document.getElementById("event-market-reaction").textContent="Exact release time not yet available.";return;}
       if(activeReactionRequest)activeReactionRequest.abort();
       const controller=new AbortController();
       activeReactionRequest=controller;
@@ -3247,7 +3258,7 @@
         e.event||e.category||"Economic Event";
 
       document.getElementById("event-modal-sub").innerHTML=
-        `${flagMarkup(c.code,c.name)} <strong>${esc(c.code==="GB"?"UK":c.code||"")}</strong>${c.code==="US"||c.code==="GB"||c.code==="AU"||c.code==="CA"?"":" "+esc(c.name||"Global")} · ${esc(timeText(d))} · ${esc(TZ_LABELS[settings.timezone]||settings.timezone)}`;
+        `${flagMarkup(c.code,c.name)} <strong>${esc(c.code==="GB"?"UK":c.code||"")}</strong>${c.code==="US"||c.code==="GB"||c.code==="AU"||c.code==="CA"?"":" "+esc(c.name||"Global")} · ${esc(eventTimeText(e))} · ${esc(TZ_LABELS[settings.timezone]||settings.timezone)}`;
 
       document.getElementById("event-modal-definition").innerHTML=
         `<strong>${esc(g.title)}</strong><br>${esc(g.text)}`;
@@ -3421,7 +3432,7 @@
       return (events||[]).filter(e=>{
         const d=parseProviderDate(e.date);
         if(!d) return false;
-        const key=dateKeyInTimezone(d,settings.timezone);
+        const key=eventDayKey(e);
         return key>=range.start && key<=range.end;
       });
     }
@@ -3588,7 +3599,7 @@
     }
 
     function eventContentSignature(events){
-      return JSON.stringify((events||[]).map(e=>[e.id,e.official_event_id,e.date,e.event,e.country_code,e.country,e.currency,e.importance,e.category,e.reference,e.previous,e.forecast,e.te_forecast,e.actual,e.revised,e.unit,e.numeric_comparison_available,e.actual_provenance,e.previous_provenance,e.release_verification_status,e.source_url,e.assets,e.relevant_assets]));
+      return JSON.stringify((events||[]).map(e=>[e.id,e.official_event_id,e.psdid,e.native_day,e.time_mode,e.native_status,e.date,e.event,e.country_code,e.country,e.currency,e.importance,e.category,e.reference,e.previous,e.forecast,e.te_forecast,e.actual,e.revised,e.unit,e.numeric_comparison_available,e.actual_provenance,e.previous_provenance,e.release_verification_status,e.source_url,e.assets,e.relevant_assets]));
     }
     function renderChangedEvents(previousSignature){
       if(eventContentSignature(allEvents)!==previousSignature)render();
@@ -3789,7 +3800,7 @@
     function hasPendingOfficialReleaseWindow(){
       const now=Date.now();
       return allEvents.some(e=>{
-        if(!e || !e.official) return false;
+        if(!e || (!e.official&&!e.psdid) || psdidDateOnly(e)) return false;
         const d=parseProviderDate(e.date);
         if(!d) return false;
 
@@ -4548,6 +4559,7 @@
       const e=eventById(btn.dataset.eventId);
       if(!e) return;
       const action=btn.dataset.action;
+      if(psdidDateOnly(e)){alert("Exact release time is not yet available. Reminders and timed calendar entries are unavailable until the time is confirmed.");return;}
       if(action==="calendar"){
         downloadICS(e);
         return;
@@ -4619,15 +4631,16 @@
 
     function exportVisibleCSV(){
       const rows=visibleEvents().filter(e=>e && parseProviderDate(e.date) && (e.event||e.category));
-      const lines=[["Time","Country","Impact","Event","12M History","Previous","Forecast","Actual","Revised","Classification","Relevant Assets"]];
+      const lines=[["Time","Country","Impact","Event","PSDID","12M History","Previous","Forecast","Actual","Revised","Classification","Relevant Assets"]];
       rows.forEach(e=>{
         const d=parseProviderDate(e.date);
         const c=displayCountry(e);
         lines.push([
-          d?d.toISOString():"",
+          psdidDateOnly(e)?e.native_day+" (time TBA)":d?d.toISOString():"",
           c.code==="AU" ? "AU" : c.name,
           impactFromImportance(e.importance),
           calendarEventDisplayName(e),
+          e.psdid||"",
           "", // 12M History is a visual chart; no scalar value to export
           csvValue(previousReleaseDisplay(e)),
           csvValue(formatValue(e.forecast??e.te_forecast,calendarDisplayUnit(e),e)),
@@ -4651,8 +4664,8 @@
           "BEGIN:VEVENT",
           `UID:${String(eventUIKey(e)).replace(/[^a-z0-9]/gi,"-")}@publicsentimentdash.com`,
           `DTSTAMP:${stamp(new Date())}`,
-          `DTSTART:${stamp(d)}`,
-          `DTEND:${stamp(end)}`,
+          psdidDateOnly(e)?`DTSTART;VALUE=DATE:${e.native_day.replace(/-/g,"")}`:`DTSTART:${stamp(d)}`,
+          psdidDateOnly(e)?`DTEND;VALUE=DATE:${shiftCalendarDay(e.native_day,1).replace(/-/g,"")}`:`DTEND:${stamp(end)}`,
           `SUMMARY:${calendarEventDisplayName(e).replace(/[\n,;]/g," ")}`,
           `DESCRIPTION:${c.name} | Actual: ${formattedEconomicExportValue(e.actual,e)} | Forecast: ${formattedEconomicExportValue(e.forecast??e.te_forecast,e)} | Previous: ${formattedEconomicExportValue(e.previous,e)}`,
           "END:VEVENT"
