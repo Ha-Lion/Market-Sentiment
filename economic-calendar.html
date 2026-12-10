@@ -1167,8 +1167,8 @@
     const FEED_URL = "https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed";
     const DETAIL_HISTORY_URL = "https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-history";
     const REACTION_URL = "https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-reaction";
-    const AUTO_REFRESH_MS = 30 * 1000;
-    const QUIET_RANGE_REFRESH_MS = 90 * 1000; // Historical/future views need fewer background checks.
+    const AUTO_REFRESH_MS = 5 * 1000;
+    const QUIET_RANGE_REFRESH_MS = 30 * 1000; // Historical/future views need fewer background checks.
 
     // Raw source fields remain unchanged. UK/GB adaptation is only for the
     // existing flag and country preference controls.
@@ -1551,9 +1551,6 @@
     let refreshTimer = null;
     let zoneClockTimer = null;
     let reminderButtonTimer = null;
-    let releaseWatchTimer = null;
-    let releaseWatchBusy = false;
-    let lastForcedReleaseCheckAt = 0;
     let countdownTimer = null;
     const historyCache = new Map();
     // Reuse one in-flight request per indicator/history key across table rows and modals.
@@ -1575,8 +1572,8 @@
     let calendarRequestSequence = 0;
     // V3.2 upload reliability: never blend data belonging to different views.
     let lastAppliedCalendarContext = null;
+    let lastEmptyFilterDiagnostic = null;
     const FEED_REQUEST_TIMEOUT_MS = 23000;
-    const FEED_RELEASE_TIMEOUT_MS = 18000;
     const CACHE_READY_MS = 15 * 60 * 1000;
     const CACHE_FALLBACK_MS = 24 * 60 * 60 * 1000;
     function calendarRequestContext(){
@@ -2028,11 +2025,17 @@
 
       if(!rows.length){
         lastCalendarTableMarkup=null;
-        body.innerHTML='<tr><td colspan="16" class="ec-empty">No events match your current settings and filters.</td></tr>';
+        if(allEvents.length){
+          const diagnostic=JSON.stringify({context:calendarRequestContext(),raw_in_range:allEvents.length,categories:settings.categories,impacts:settings.impacts,upcoming_only:upcomingOnly,quick_country:countryFilter.value,quick_category:categoryFilter.value,quick_impact:impactFilter.value,search_active:Boolean(search.value.trim())});
+          if(diagnostic!==lastEmptyFilterDiagnostic){console.warn("[Calendar filters] All received rows excluded",JSON.parse(diagnostic));lastEmptyFilterDiagnostic=diagnostic;}
+        }
+        const pending=lastAppliedCalendarContext!==calendarRequestContext();
+        body.innerHTML=pending?'<tr><td colspan="16" class="ec-loading">Checking for calendar updates…</td></tr>':'<tr><td colspan="16" class="ec-empty">No events match your current settings and filters.</td></tr>';
         updateCountdown();
         return;
       }
 
+      lastEmptyFilterDiagnostic=null;
       let lastDay=null;
       let html="";
       for(const e of rows){
@@ -2081,7 +2084,7 @@
     }
 
     // V1.4: badge represents verified calendar-feed connectivity, not cache presence.
-    // The existing 30-second polling cadence remains unchanged.
+    // Five-second active-range polling; retry backoff is bounded.
     const LIVE_CHECK_STALE_MS = 2 * 60 * 1000;
     const liveHealthStartedAt = Date.now();
     let lastSuccessfulLiveCheckAt = 0;
@@ -2105,7 +2108,7 @@
       if(document.hidden||navigator.onLine===false||refreshRetryTimer!==null)return;
       const context=calendarRequestContext();
       if(refreshRetryContext!==context){refreshRetryFailures=0;refreshRetryContext=context;}
-      const delay=Math.min(60000,5000*Math.pow(2,Math.min(refreshRetryFailures,4)));
+      const delay=Math.min(15000,5000*Math.pow(2,Math.min(refreshRetryFailures,2)));
       refreshRetryFailures++;
       function retry(){
         refreshRetryTimer=null;
@@ -2134,6 +2137,18 @@
     }
     // A successful transport response does not establish complete coverage.
     function calendarFeedPartial(data){return !data||data.partial===true||data.complete!==true||Boolean(data.provider_error);}
+    function deferCalendarSnapshot(reason,details){
+      console.warn("[Calendar snapshot] Response not applied",{checked_at:new Date().toISOString(),context:calendarRequestContext(),reason,...details});
+      setStatus("loading","Updates delayed");
+      feedStatus.title="Checking for the next calendar update.";
+      feedStatus.setAttribute("aria-label","Calendar updates delayed");
+      document.getElementById("ec-feed-checked").textContent=allEvents.length?"Saved results":"Checking for updates";
+      if(!allEvents.length){
+        lastCalendarTableMarkup=null;
+        body.innerHTML='<tr><td colspan="16" class="ec-loading">Checking for calendar updates…</td></tr>';
+      }
+      scheduleRefreshRetry();
+    }
     function recordCalendarFeedCheck(data){
       if(!calendarFeedPartial(data)){confirmLiveRefresh();return;}
       lastSuccessfulLiveCheckAt=Date.now();liveConnectionFailed=false;
@@ -2801,7 +2816,7 @@
           }
           // A partial preload must not displace the last complete week in memory
           // or storage. Keep it out of the view-switch fast path.
-          if(calendarFeedPartial(data))return null;
+          if(calendarFeedPartial(data)||!filterEventsToDateRange(data.events,range).length)return null;
           weekPreloadCache={
             start:range.start,
             end:range.end,
@@ -2824,6 +2839,7 @@
 
 
     function saveWeekCache(data,range){
+      if(calendarFeedPartial(data)||!filterEventsToDateRange(data.events,range).length)return;
       try{
         localStorage.setItem(WEEK_CACHE_KEY,JSON.stringify({
           monitor_schema:1,
@@ -2841,7 +2857,7 @@
         const raw=localStorage.getItem(WEEK_CACHE_KEY);
         if(!raw) return null;
         const cached=JSON.parse(raw);
-        if(cached?.monitor_schema!==1||!Array.isArray(cached.data?.events)||!cached.range)return null;
+        if(cached?.monitor_schema!==1||!Array.isArray(cached.data?.events)||!cached.range||calendarFeedPartial(cached.data)||!filterEventsToDateRange(cached.data.events,range).length)return null;
         const sameRange=cached.range.start===range.start && cached.range.end===range.end;
         const sameCountries=JSON.stringify(cached.countries||[])===JSON.stringify([...settings.countries].sort());
         if(!sameRange||!sameCountries||cached.timezone!==settings.timezone||!Number.isFinite(Number(cached.saved_at))) return null;
@@ -2903,10 +2919,16 @@
       }
     }
 
-    // Every successful request replaces the view with a single source snapshot.
-    // Never blend observations from different generations or locally remove duplicates.
-    function applyCalendarFeedEvents(data,range,request){
-      allEvents=filterEventsToDateRange(data.events,range);
+    // Preserve entire source snapshots; never blend values across generations or views.
+    function calendarSnapshotDecision(data,rows,previousCount,includesToday,isCurrentWeek){
+      if(!rows.length&&previousCount>0)return "empty_after_populated";
+      if(!rows.length&&calendarFeedPartial(data))return "empty_partial";
+      if(!rows.length&&isCurrentWeek&&includesToday)return "empty_current_week";
+      if(calendarFeedPartial(data)&&rows.length<previousCount)return "partial_row_loss";
+      return "apply";
+    }
+    function applyCalendarFeedEvents(data,range,request,rows=filterEventsToDateRange(data.events,range)){
+      allEvents=rows;
       lastAppliedCalendarContext=request.context;
       ensureEventUIKeys();
     }
@@ -2917,15 +2939,18 @@
         const r=getRange(currentRange);
         displayRangeLabel();
         const contextChanged=lastAppliedCalendarContext!==request.context;
-        if(contextChanged){allEvents=[];ensureEventUIKeys();setStatus("loading","Loading calendar");document.getElementById("ec-feed-checked").textContent="Checking for updates";render();}
-        if(!manual&&(!background||contextChanged)&&!allEvents.length){
+        if(contextChanged){allEvents=[];lastAppliedCalendarContext=null;lastFetchAt=null;lastSuccessfulLiveCheckAt=0;liveConnectionFailed=false;ensureEventUIKeys();setStatus("loading","Loading calendar");document.getElementById("ec-feed-checked").textContent="Checking for updates";}
+        let restoredSnapshot=false;
+        if((!background||contextChanged)&&!allEvents.length){
           const weekRange=getRange("week");
           if(r.start>=weekRange.start&&r.end<=weekRange.end){
             const memory=weekPreloadCache;
             const cached=memory?.key===weekCacheKey()&&memory.start===weekRange.start&&memory.end===weekRange.end&&Date.now()-new Date(memory.fetchedAt).getTime()<CACHE_FALLBACK_MS?memory:null;
             const local=getWeekCache(weekRange),data=cached?.data||local?.data;
-            if(data?.events){
-              applyCalendarFeedEvents(data,r,request);
+            const cachedRows=data?.events?filterEventsToDateRange(data.events,r):[];
+            if(cachedRows.length&&!calendarFeedPartial(data)){
+              applyCalendarFeedEvents(data,r,request,cachedRows);
+              restoredSnapshot=true;
               lastFetchAt=cached?.fetchedAt||new Date(local.saved_at);
               setStatus("loading","Cached data");
               document.getElementById("ec-feed-checked").textContent="Saved results · checking feed";
@@ -2933,20 +2958,31 @@
             }
           }
         }
-        if(!allEvents.length)setStatus("loading","Loading live data");
+        if(contextChanged&&!restoredSnapshot)render();
+        if(!allEvents.length&&!lastAppliedCalendarContext)setStatus("loading","Loading calendar");
         let responseReceived=false;
         try{
           const data=await fetchFeedRange(r,request.controller.signal,timeoutMs);
           responseReceived=true;
           if(!isCalendarRequestCurrent(request))return;
-          lastFetchAt=new Date();
-          lastSuccessfulLiveCheckAt=lastFetchAt.getTime();liveConnectionFailed=false;
+          const receivedAt=new Date();
+          lastSuccessfulLiveCheckAt=receivedAt.getTime();liveConnectionFailed=false;
           const today=getRange("today").start;
           if(r.end<today||r.start>today)lastQuietRangeNetworkAt=Date.now();
-          applyCalendarFeedEvents(data,r,request);
           const weekRange=getRange("week");
+          const rows=filterEventsToDateRange(data.events,r);
+          const previousCount=lastAppliedCalendarContext===request.context?allEvents.length:0;
+          const includesToday=r.start<=today&&today<=r.end;
+          const isCurrentWeek=r.start===weekRange.start&&r.end===weekRange.end;
+          const decision=calendarSnapshotDecision(data,rows,previousCount,includesToday,isCurrentWeek);
+          if(decision!=="apply"){
+            deferCalendarSnapshot(decision,{raw_event_count:data.events.length,in_range_count:rows.length,previous_count:previousCount,complete:data.complete,partial:data.partial,provider_error:data.provider_error});
+            return;
+          }
+          lastFetchAt=receivedAt;
+          applyCalendarFeedEvents(data,r,request,rows);
           if(r.start===weekRange.start&&r.end===weekRange.end){
-            if(!calendarFeedPartial(data)){
+            if(!calendarFeedPartial(data)&&rows.length){
               weekPreloadCache={start:weekRange.start,end:weekRange.end,key:weekCacheKey(),data,fetchedAt:lastFetchAt};
               saveWeekCache(data,weekRange);
             }
@@ -2954,6 +2990,7 @@
           const updated=document.getElementById("last-updated");
           if(updated)updated.textContent="Updated "+new Intl.DateTimeFormat("en-US",{hour:"numeric",minute:"2-digit"}).format(lastFetchAt);
           render();scheduleSparklineHydration();
+          console.debug("[Calendar applied]",{raw_event_count:data.events.length,in_range_count:rows.length,visible_count:visibleEvents().length,complete:data.complete,partial:data.partial});
           recordCalendarFeedCheck(data);
           logCalendarCoverageDiagnostic(data);
         }catch(err){
@@ -2978,7 +3015,7 @@
       }finally{finishCalendarRequest(request);}
     }
     async function autoRefreshCalendar(){
-      if(document.hidden||navigator.onLine===false||activeCalendarRequest)return;
+      if(document.hidden||navigator.onLine===false||activeCalendarRequest||refreshRetryTimer!==null)return;
       const range=getRange(currentRange),today=getRange("today").start;
       if(!(range.start<=today&&today<=range.end)){
         if(Date.now()-lastQuietRangeNetworkAt<QUIET_RANGE_REFRESH_MS)return;
@@ -2986,21 +3023,6 @@
       }
       await loadFeed(false,true);
     }
-    function hasPendingOfficialReleaseWindow(){
-      const now=Date.now();
-      return allEvents.some(e=>{
-        if(!e||(!e.official&&!e.psdid))return false;
-        const d=eventScheduledDate(e);
-        if(!d||feedText(e.actual)!=="")return false;
-        const t=d.getTime();return now>=t-10*60*1000&&now<=t+60*60*1000;
-      });
-    }
-    async function refreshOfficialReleaseWindow(){
-      if(releaseWatchBusy||activeCalendarRequest||document.hidden||navigator.onLine===false||!hasPendingOfficialReleaseWindow()||Date.now()-lastForcedReleaseCheckAt<15000)return;
-      releaseWatchBusy=true;lastForcedReleaseCheckAt=Date.now();
-      try{await loadFeed(false,true,FEED_RELEASE_TIMEOUT_MS);}finally{releaseWatchBusy=false;}
-    }
-
     async function loadAccountSettings(session){
       const previousSignature=calendarSettingsSignature(settings);
       currentUser=session&&session.user?session.user:null;
@@ -3793,21 +3815,19 @@
     document.getElementById("refresh-btn").addEventListener("click",refresh);
 
     refreshTimer=setInterval(autoRefreshCalendar,AUTO_REFRESH_MS);
-    releaseWatchTimer=setInterval(refreshOfficialReleaseWindow,5000);
     countdownTimer=setInterval(updateCountdown,30000);
     liveHealthTimer=setInterval(verifyLiveFreshness,10000);
     window.addEventListener("offline",()=>{
       if(refreshRetryTimer!==null){clearTimeout(refreshRetryTimer);refreshRetryTimer=null;}
       reportLiveConnectionFailure("Internet connection is offline; live updates are unavailable.");
     });
-    window.addEventListener("online",()=>loadFeed(false,true).catch(()=>{}));
+    window.addEventListener("online",()=>{clearRefreshRetry();loadFeed(false,true).catch(()=>{});});
     document.addEventListener("visibilitychange",()=>{
       if(document.hidden){if(refreshRetryTimer!==null){clearTimeout(refreshRetryTimer);refreshRetryTimer=null;}return;}
       verifyLiveFreshness();
-      // Validate the entire viewed range after an inactive period.
-      if(!lastSuccessfulLiveCheckAt||Date.now()-lastSuccessfulLiveCheckAt>AUTO_REFRESH_MS){
-        loadFeed(false,true).catch(()=>{});
-      }
+      // Resume immediately after an inactive period.
+      clearRefreshRetry();
+      loadFeed(false,true).catch(()=>{});
     });
 
     const todayISO=localISODate(new Date());
@@ -3907,7 +3927,6 @@
       clearInterval(refreshTimer);
       clearInterval(zoneClockTimer);
       clearInterval(reminderButtonTimer);
-      clearInterval(releaseWatchTimer);
       clearInterval(countdownTimer);
       clearInterval(liveHealthTimer);
       if(livePulseTimer!==null){clearTimeout(livePulseTimer);livePulseTimer=null;}
