@@ -709,11 +709,6 @@
 
     .ec-empty,.ec-loading,.ec-error{text-align:center;padding:42px 20px;color:var(--ec-muted);}
     .ec-error strong{display:block;color:var(--ec-bad);margin-bottom:5px;}
-    .ec-provider{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:10px 16px;color:var(--ec-muted);font-size:11px;background:var(--ec-soft2);flex-wrap:wrap;}
-    .ec-provider strong{color:var(--ec-text);}
-    .ec-warning{display:none;margin:7px 10px 0;padding:7px 9px;border:1px solid #f3c56c;border-radius:9px;background:#fff8e7;color:#8a5a00;font-size:12px;}
-    body[data-theme="dark"] .ec-warning{background:#2d2411;color:#f2c96d;border-color:#5f4b1d;}
-    .ec-warning.show{display:block;}
 
     .ec-date-picker{display:flex;align-items:center;gap:6px;}
     .ec-date-picker input{width:122px;border:1px solid var(--ec-border);background:var(--ec-card);color:var(--ec-text);border-radius:8px;padding:6px 7px;font:inherit;font-size:10px;}
@@ -770,7 +765,7 @@
   .ec-page{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;padding-bottom:0!important;}
   .ec-hero,.ec-beta-notice{flex:0 0 auto;}
   .ec-shell{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;}
-  .ec-shell>.ec-toolbar,.ec-shell>.ec-filters,.ec-shell>.ec-summary,.ec-shell>.ec-settings-bar,.ec-shell>.ec-provider{flex:0 0 auto;}
+  .ec-shell>.ec-toolbar,.ec-shell>.ec-filters,.ec-shell>.ec-summary,.ec-shell>.ec-settings-bar{flex:0 0 auto;}
   .ec-shell>.ec-settings-panel{flex:0 0 auto;max-height:40vh;overflow-y:auto;}
   .ec-page .ec-table-wrap{flex:1 1 auto;min-height:0!important;height:auto!important;max-height:none!important;overflow-y:auto!important;overflow-x:auto!important;overscroll-behavior:contain;scrollbar-gutter:stable;}
   .ec-page .ec-table thead th{position:sticky;top:0;z-index:4;}
@@ -799,23 +794,24 @@
   .ec-page .ec-summary .ec-stat span{font-size:8px;line-height:1.1;letter-spacing:.04em;}
   .ec-page .ec-summary .ec-stat strong{font-size:12px;line-height:1.15;margin-top:1px;}
   .ec-page .ec-summary .ec-stat small{font-size:8px;line-height:1.1;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  /* V2.5: explicit columns prevent the browser spreading narrow cells across the table. */
-  .ec-page .ec-table{table-layout:fixed;min-width:1600px;width:100%;}
-  .ec-page .ec-table col.ec-col-time{width:72px;}
-  .ec-page .ec-table col.ec-col-country{width:66px;}
+  /* Compact public calendar: reserve narrow value columns; event names absorb remaining space. */
+  .ec-page .ec-table{table-layout:fixed;min-width:1260px;width:100%;}
+  .ec-page .ec-table col.ec-col-time{width:60px;}
+  .ec-page .ec-table col.ec-col-country{width:62px;}
   .ec-page .ec-table col.ec-col-impact{width:64px;}
-  .ec-page .ec-table col.ec-col-event{width:330px;}
+  .ec-page .ec-table col.ec-col-event{width:auto;}
   .ec-page .ec-table col.ec-col-history{width:192px;}
-  .ec-page .ec-table col.ec-col-previous{width:116px;}
+  .ec-page .ec-table col.ec-col-previous{width:82px;}
   .ec-page .ec-table col.ec-col-psd-forecast{width:66px;}
   .ec-page .ec-table col.ec-col-ai-forecast{width:66px;}
-  .ec-page .ec-table col.ec-col-other-forecasts{width:auto;}
-  .ec-page .ec-table col.ec-col-actual{width:96px;}
-  .ec-page .ec-table col.ec-col-revised{width:88px;}
-  .ec-page .ec-table col.ec-col-assets{width:168px;}
+  .ec-page .ec-table col.ec-col-other-forecasts{width:98px;}
+  .ec-page .ec-table col.ec-col-actual{width:78px;}
+  .ec-page .ec-table col.ec-col-revised{width:78px;}
+  .ec-page .ec-table col.ec-col-assets{width:108px;}
   .ec-page .ec-table col.ec-col-actions{width:112px;}
-  /* PSD and AI use narrow wrapped headers; Other Forecasts receives the remaining width. */
-  .ec-page .ec-table thead th{width:auto;}
+  /* Wrap multiword headers and keep numeric values readable in compact cells. */
+  .ec-page .ec-table thead th{width:auto;white-space:normal;line-height:1.25;letter-spacing:.02em;}
+  .ec-page .ec-table th.ec-heading-compact{padding-left:4px!important;padding-right:4px!important;}
   .ec-page .ec-table th:nth-child(n+6):nth-child(-n+11),
   .ec-page .ec-table td:nth-child(n+6):nth-child(-n+11){
     min-width:0!important;max-width:none;
@@ -840,6 +836,9 @@
     display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   }
   .ec-page .ec-table th,.ec-page .ec-table td{padding-left:8px!important;padding-right:8px!important;}
+  .ec-page .ec-table tbody tr:not(.ec-day-row)>td:is(:nth-child(1),:nth-child(2),:nth-child(6),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12)){padding-left:5px!important;padding-right:5px!important;}
+  .ec-page .ec-table td:nth-child(12){overflow-wrap:anywhere;}
+  .ec-page .ec-table td:nth-child(12) .ec-chip{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;}
   /* Light dotted vertical column dividers; skip full-width date separators. */
   .ec-page .ec-table thead th:not(:last-child),
   .ec-page .ec-table tbody tr:not(.ec-day-row) > td:not(:last-child){border-right:1px dotted #d2d7df;}
@@ -1023,8 +1022,6 @@
         </fieldset>
       </div>
 
-      <div id="provider-warning" class="ec-warning"></div>
-
       <div class="ec-filters" aria-label="Combined dates and economic event search">
         <div class="ec-date-picker ec-filter-dates">
           <input id="custom-from" type="date" aria-label="Search start date" required>
@@ -1062,8 +1059,8 @@
           </colgroup>
           <thead>
             <tr>
-              <th>Time</th><th>Ctry</th><th>Impact</th><th>Event</th>
-              <th>12M History</th><th>Previous</th><th class="ec-heading-forecast-narrow">PSD<br>Forecast</th><th class="ec-heading-forecast-narrow">AI<br>Forecast</th><th>Other Forecasts</th><th>Actual</th><th>Revised</th><th>Relevant Assets</th><th>Actions</th>
+              <th class="ec-heading-compact">Time</th><th class="ec-heading-compact">Ctry</th><th>Impact</th><th>Event</th>
+              <th>12M History</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow">PSD<br>Forecast</th><th class="ec-heading-forecast-narrow">AI<br>Forecast</th><th class="ec-heading-compact">Other<br>Forecasts</th><th class="ec-heading-compact">Actual</th><th class="ec-heading-compact">Revised</th><th class="ec-heading-compact">Relevant<br>Assets</th><th>Actions</th>
             </tr>
           </thead>
           <tbody id="calendar-body">
@@ -1072,13 +1069,6 @@
         </table>
       </div>
 
-      <div class="ec-provider">
-        <span>
-          Source: <strong id="provider-name">FinanceCalendar</strong>
-          · <a href="data-sources.html">Data Sources &amp; Licensing</a>
-          · Times automatically convert to your selected timezone.
-        </span>
-      </div>
     </section>
   </main>
 
@@ -1625,7 +1615,6 @@
     const impactFilter = document.getElementById("impact");
     const categoryFilter = document.getElementById("category");
     const feedStatus = document.getElementById("feed-status");
-    const warning = document.getElementById("provider-warning");
 
     function cloneDefault(){ return JSON.parse(JSON.stringify(DEFAULT_SETTINGS)); }
     function pad(n){ return String(n).padStart(2,"0"); }
@@ -1949,15 +1938,13 @@
       if(event?.release_verification_status)parts.push("Verification: "+feedText(event.release_verification_status));
       return ' title="'+esc(parts.join(" | "))+'"';
     }
-    function showCalendarCoverageNotice(data){
-      warning.classList.remove("show");warning.textContent="";warning.removeAttribute("title");
-      const notes=[];
-      if(calendarFeedPartial(data))notes.push("Latest Contabo response is incomplete or coverage is unconfirmed. Showing only the records received; no earlier values merged.");
-      if(data?.provider_error)notes.push(feedText(data.provider_error));
-      if(data?.data_quality)warning.title="Feed quality: "+feedText(data.data_quality);
+    function logCalendarCoverageDiagnostic(data){
       const missing=(data?.events||[]).filter(e=>!eventDayKey(e)).length;
-      if(missing)notes.push(missing+" record(s) have no usable supplied release date.");
-      if(notes.length){warning.textContent=notes.join(" ");warning.classList.add("show");}
+      if(calendarFeedPartial(data)||missing)console.warn("[Calendar coverage] Response received",{
+        checked_at:new Date().toISOString(),context:calendarRequestContext(),
+        complete:data?.complete,partial:data?.partial,provider_error:data?.provider_error,
+        data_quality:data?.data_quality,event_count:data?.events?.length,undated_count:missing
+      });
     }
 
     // V1.3 FOUNDATION: reconcile rows by stable event identity. Never replace the
@@ -2054,7 +2041,6 @@
             <td class="ec-event">
               <button class="ec-event-link" type="button" data-open-event="${esc(eventUIKey(e))}">${esc(calendarEventDisplayName(e))}</button>
               <button class="psd-glossary-info" type="button" aria-label="Explain this economic event" aria-expanded="false" data-economic-glossary="${esc(eventUIKey(e))}">i</button>
-              <small>${esc(displayFeedText(e.category))}${e.psdid?` · ${esc(e.psdid)}${e.native_status?` · ${esc(feedText(e.native_status))}`:""}`:""}</small>
             </td>
             <td><span class="ec-spark-empty" data-spark-event="${esc(eventUIKey(e))}">…</span></td>
             <td class="value muted"${economicValueLabel(e.previous,"Previous",e)}>${formatValue(e.previous)}</td>
@@ -2137,22 +2123,20 @@
       lastSuccessfulLiveCheckAt=Date.now();liveConnectionFailed=false;
       const checkedAt=new Date(lastSuccessfulLiveCheckAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
       setStatus("loading","Partial data");
-      feedStatus.title="Feed responded at "+checkedAt+", but coverage is incomplete or unconfirmed. Only the latest response is displayed.";
-      feedStatus.setAttribute("aria-label","Calendar feed reachable; Contabo returned incomplete or unconfirmed coverage");
-      document.getElementById("ec-feed-checked").textContent="Partial feed "+checkedAt+" · retrying";
+      feedStatus.title="Some calendar data may be incomplete; updates will continue automatically.";
+      feedStatus.setAttribute("aria-label","Calendar data may be incomplete");
+      document.getElementById("ec-feed-checked").textContent="Checked "+checkedAt;
       scheduleRefreshRetry();
     }
     function reportLiveConnectionFailure(reason){
       liveConnectionFailed=true;
       if(livePulseTimer!==null){clearTimeout(livePulseTimer);livePulseTimer=null;}
       feedStatus.classList.remove("ec-feed-pulse");
-      // Preserve the original badge text and shape; change only its health color.
-      setStatus("error","Live data");
-      feedStatus.title=reason||"Calendar feed updates are unavailable.";
-      feedStatus.setAttribute("aria-label","Live data: connection unavailable or updates stale");
-      document.getElementById("ec-feed-checked").textContent=allEvents.length
-        ? "Feed interrupted · saved results shown · retrying"
-        : (lastSuccessfulLiveCheckAt ? "Last feed check stale · retrying" : "Feed not checked · retrying");
+      console.warn("[Calendar transport]",{checked_at:new Date().toISOString(),reason,context:calendarRequestContext()});
+      setStatus("error","Updates delayed");
+      feedStatus.title="Calendar updates are temporarily delayed.";
+      feedStatus.setAttribute("aria-label","Calendar updates delayed");
+      document.getElementById("ec-feed-checked").textContent=allEvents.length?"Saved results":"Checking for updates";
     }
     function verifyLiveFreshness(){
       if(navigator.onLine===false){
@@ -2162,6 +2146,7 @@
       const lastCheck=lastSuccessfulLiveCheckAt||liveHealthStartedAt;
       if(!liveConnectionFailed && Date.now()-lastCheck>=LIVE_CHECK_STALE_MS){
         reportLiveConnectionFailure("No successful calendar feed update in the last two minutes.");
+        scheduleRefreshRetry();
       }
     }
 
@@ -2685,9 +2670,9 @@
         ["Actual",fullReport?"Details":e.actual],["Forecast",e.forecast],["Previous",e.previous],
         ...(feedText(e.revised)!==""?[["Revised Previous",e.revised]]:[]),["Impact",impactLabel(e)]
       ].map(([label,v])=>'<div class="ec-kpi"><span>'+esc(label)+'</span><strong>'+formatValue(v)+'</strong></div>').join("");
-      document.getElementById("event-modal-context").innerHTML="<strong>"+esc(displayFeedText(e.category))+" · "+esc(displayFeedText(e.country))+"</strong><br>"+formatValue(e.event_context)+(feedText(e.reference)!==""?"<br>Reference period: "+formatValue(e.reference):"");
-      const details=[["PSDID",e.psdid],["Event ID",e.id],["Reference",e.reference],["Category",e.category],["Importance",e.importance],["Currency",e.currency],["Unit",e.unit],["Scheduled time",rawScheduledTime(e)],["Time mode",e.time_mode],["Native day",e.native_day],["Received at",e.received_at],["Status",e.native_status],["Review",e.native_review],["Actual provenance",e.actual_provenance],["Previous provenance",e.previous_provenance],["Verification",e.release_verification_status],["Source URL",e.source_url]];
-      document.getElementById("event-modal-source").innerHTML="<strong>"+formatValue(e.source)+"</strong><br>"+details.filter(x=>feedText(x[1])!=="").map(([k,v])=>esc(k)+": "+formatValue(v)).join("<br>");
+      document.getElementById("event-modal-context").innerHTML="<strong>"+esc(displayFeedText(e.country))+"</strong><br>"+formatValue(e.event_context)+(feedText(e.reference)!==""?"<br>Reference period: "+formatValue(e.reference):"");
+      const details=[["Reference",e.reference],["Currency",e.currency],["Unit",e.unit],["Scheduled time",rawScheduledTime(e)],["Source URL",e.source_url]];
+      document.getElementById("event-modal-source").innerHTML=details.filter(x=>feedText(x[1])!=="").map(([k,v])=>esc(k)+": "+formatValue(v)).join("<br>")+'<br><a href="data-sources.html">Data Sources &amp; Licensing</a>';
     }
 
     let eventDetailSequence=0;
@@ -2761,7 +2746,7 @@
     }
     function filterEventsToDateRange(events,range){
       // Range is a presentation filter, not a source-record transformation.
-      // Keep malformed/undated rows visible with an explicit warning.
+      // Keep malformed/undated rows visible; coverage diagnostics go to the console.
       return (events||[]).filter(e=>{const day=eventDayKey(e);return !day||day>=range.start&&day<=range.end;});
     }
 
@@ -2916,14 +2901,15 @@
               lastFetchAt=cached?.fetchedAt||new Date(local.saved_at);
               setStatus("loading","Cached data");
               document.getElementById("ec-feed-checked").textContent="Saved results · checking feed";
-              document.getElementById("provider-name").textContent=displayFeedText(data.source);
               render();
             }
           }
         }
         if(!allEvents.length)setStatus("loading","Loading live data");
+        let responseReceived=false;
         try{
           const data=await fetchFeedRange(r,request.controller.signal,timeoutMs);
+          responseReceived=true;
           if(!isCalendarRequestCurrent(request))return;
           lastFetchAt=new Date();
           const today=getRange("today").start;
@@ -2937,23 +2923,24 @@
             }
           }else{setTimeout(()=>preloadWeekInBackground(false),300);}
           recordCalendarFeedCheck(data);
-          document.getElementById("provider-name").textContent=displayFeedText(data.source);
           const updated=document.getElementById("last-updated");
           if(updated)updated.textContent="Updated "+new Intl.DateTimeFormat("en-US",{hour:"numeric",minute:"2-digit"}).format(lastFetchAt);
           render();scheduleSparklineHydration();
-          showCalendarCoverageNotice(data);
+          logCalendarCoverageDiagnostic(data);
         }catch(err){
           if(!isCalendarRequestCurrent(request)||err.name==="AbortError")return;
-          console.error("Economic calendar load failed",err);
-          reportLiveConnectionFailure("Calendar feed request failed. Saved results are not a live feed.");
-          if(lastAppliedCalendarContext===request.context&&allEvents.length){
-            warning.textContent="Feed request interrupted. Showing previously received snapshot; retrying automatically.";
-            warning.classList.add("show");scheduleRefreshRetry();return;
-          }
-          scheduleRefreshRetry();allEvents=[];ensureEventUIKeys();setStatus("error","Feed unavailable");
-          warning.textContent=err.message||"Economic calendar data is temporarily unavailable.";warning.classList.add("show");
+          console.error(responseReceived?"[Calendar display] Response received; processing failed":"[Calendar transport] Request failed",err);
+          if(responseReceived){
+            setStatus("error","Updates delayed");
+            feedStatus.title="Calendar updates are temporarily delayed.";
+            feedStatus.setAttribute("aria-label","Calendar updates delayed");
+            document.getElementById("ec-feed-checked").textContent="Checking for updates";
+          }else reportLiveConnectionFailure("Calendar feed request failed. Saved results are not a live feed.");
+          scheduleRefreshRetry();
+          if(lastAppliedCalendarContext===request.context&&allEvents.length)return;
+          allEvents=[];ensureEventUIKeys();setStatus("error","Feed unavailable");
           lastCalendarTableMarkup=null;
-          body.innerHTML='<tr><td colspan="13" class="ec-error"><strong>Calendar data could not be loaded.</strong>'+esc(err.message||"Please try Refresh.")+'</td></tr>';
+          body.innerHTML='<tr><td colspan="13" class="ec-error"><strong>Calendar data is temporarily unavailable.</strong>Please try Refresh.</td></tr>';
           document.getElementById("stat-events").textContent="—";
           document.getElementById("stat-high").textContent="—";
           document.getElementById("stat-next").textContent="—";
