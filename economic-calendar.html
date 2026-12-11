@@ -776,31 +776,38 @@
 <!-- PSD calendar: independently scrollable releases, persistent controls, original row contrast -->
 
 <style id="ec-single-scrollbar-20261015">
-  html,body{height:100%;overflow:hidden!important;overscroll-behavior:none;}
-  body{display:flex;flex-direction:column;min-height:0;}
-  #site-header{flex:0 0 auto;}
-  .ec-page{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;padding-bottom:0!important;}
-  .ec-hero,.ec-beta-notice{flex:0 0 auto;}
-  .ec-shell{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;}
-  .ec-shell>.ec-toolbar,.ec-shell>.ec-filters,.ec-shell>.ec-summary,.ec-shell>.ec-settings-bar{flex:0 0 auto;}
-  .ec-shell>.ec-settings-panel{flex:0 0 auto;max-height:40vh;overflow-y:auto;}
-  .ec-page .ec-table-wrap{flex:1 1 auto;min-height:0!important;height:auto!important;max-height:none!important;overflow-y:auto!important;overflow-x:auto!important;overscroll-behavior:contain;scrollbar-gutter:stable;}
-  .ec-page .ec-table thead th{position:sticky;top:0;z-index:4;}
+  /* Desktop: retain the independently scrolling calendar. */
+  @media (min-width:769px){
+    html,body{height:100%;overflow:hidden!important;overscroll-behavior:none;}
+    body{display:flex;flex-direction:column;min-height:0;}
+    #site-header{flex:0 0 auto;}
+    .ec-page{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;padding-bottom:0!important;}
+    .ec-hero,.ec-beta-notice{flex:0 0 auto;}
+    .ec-shell{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;}
+    .ec-shell>.ec-toolbar,.ec-shell>.ec-filters,.ec-shell>.ec-summary,.ec-shell>.ec-settings-bar{flex:0 0 auto;}
+    .ec-shell>.ec-settings-panel{flex:0 0 auto;max-height:40vh;overflow-y:auto;}
+    .ec-page .ec-table-wrap{flex:1 1 auto;min-height:0!important;height:auto!important;max-height:none!important;overflow-y:auto!important;overflow-x:auto!important;overscroll-behavior:contain;scrollbar-gutter:stable;}
+    .ec-page .ec-table thead th{position:sticky;top:0;z-index:4;}
+  }
   .ec-page .ec-past-row,.ec-page .ec-past-row:hover{opacity:1!important;}
+  /* Mobile: normal document scrolling vertically, table-only scrolling horizontally. */
   @media screen and (max-width:768px){
+    html{height:auto;min-height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:auto;}
+    body{display:block;height:auto;min-height:100%;overflow:visible;overscroll-behavior:auto;}
+    .ec-page{display:block;min-height:0;height:auto;overflow:visible;padding-bottom:12px!important;}
+    .ec-shell{display:block;min-height:0;height:auto;overflow:hidden;}
+    .ec-shell>.ec-settings-panel{max-height:none;overflow:visible;}
     #mobile-search-toggle{display:inline-flex;align-items:center;justify-content:center;min-height:30px;}
     .ec-shell:not(.ec-search-open)>.ec-filters,
     .ec-shell:not(.ec-search-open)>.ec-search-dates-note{display:none!important;}
-    .ec-page{overflow-y:auto;}
-    .ec-shell{flex:1 0 auto;}
     .ec-page .ec-table-wrap{
-      flex:1 1 160px;height:0!important;min-height:160px!important;
-      min-width:0;max-width:100%;
-      overflow-x:scroll!important;overflow-y:auto!important;
-      touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;
-      scrollbar-width:auto;scrollbar-color:#8295a8 transparent;
+      display:block;width:100%;min-width:0;max-width:100%;
+      height:auto!important;min-height:0!important;max-height:none!important;
+      overflow-x:auto!important;overflow-y:hidden!important;
+      overscroll-behavior-x:contain;touch-action:pan-x pan-y;
+      -webkit-overflow-scrolling:touch;scrollbar-width:auto;scrollbar-color:#8295a8 transparent;
     }
-    .ec-page .ec-table-wrap::-webkit-scrollbar{width:7px;height:7px;}
+    .ec-page .ec-table-wrap::-webkit-scrollbar{height:7px;}
     .ec-page .ec-table-wrap::-webkit-scrollbar-thumb{background:#8295a8;border-radius:5px;}
   }
 </style>
@@ -1112,6 +1119,19 @@
 
     </section>
   </main>
+  <script id="ec-mobile-search-controller">
+    (()=>{
+      const toggle=document.getElementById("mobile-search-toggle");
+      const shell=toggle.closest(".ec-shell");
+      toggle.addEventListener("click",()=>{
+        const open=shell.classList.toggle("ec-search-open");
+        toggle.textContent=open?"×":"Search";
+        toggle.setAttribute("aria-expanded",String(open));
+        toggle.setAttribute("aria-label",open?"Close search":"Open search");
+      });
+    })();
+  </script>
+
 
 
   <div id="event-modal-backdrop" class="ec-modal-backdrop" aria-hidden="true">
@@ -2984,15 +3004,6 @@
       x.addEventListener("input",onCombinedFilterEdit);
     });
 
-
-    const mobileSearchToggle=document.getElementById("mobile-search-toggle");
-    const mobileSearchShell=mobileSearchToggle.closest(".ec-shell");
-    mobileSearchToggle.addEventListener("click",()=>{
-      const open=mobileSearchShell.classList.toggle("ec-search-open");
-      mobileSearchToggle.textContent=open?"×":"Search";
-      mobileSearchToggle.setAttribute("aria-expanded",String(open));
-      mobileSearchToggle.setAttribute("aria-label",open?"Close search":"Open search");
-    });
 
     // Relocate the original controls on mobile; preserve their IDs, listeners and state.
     const calendarMobileLayout=window.matchMedia("(max-width:768px)");
