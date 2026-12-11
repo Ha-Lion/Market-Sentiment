@@ -54,5 +54,20 @@
   cache.delete(key);cache.set(key,{result,savedAt,ttl});while(cache.size>maxEntries)cache.delete(cache.keys().next().value);
  }
  function historyTTL(result){return result?.mode==="api-error"?30000:(result?.history?.length??0)<2?60000:300000;}
- root.PSDCalendarData=Object.freeze({conditionalVersion,acceptUnchanged,boundedStore,rememberHistory,historyTTL,FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,revisedActual,apiForecast,sameRows,rawRecord});
+ // Graphical coordinates only; source observations remain intact in Details.
+ function historyTrend(rows,today=new Date().toISOString().slice(0,10)){
+ function day(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}(?:$|[T ])/.test(v))return null;const d=v.slice(0,10),t=Date.parse(d+"T00:00:00Z");return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===d?d:null;}
+ const end=day(today);if(!end)throw Error("Invalid history window");
+ const cutoff=new Date(end+"T00:00:00Z"),month=cutoff.getUTCMonth();cutoff.setUTCFullYear(cutoff.getUTCFullYear()-1);if(cutoff.getUTCMonth()!==month)cutoff.setUTCDate(0);
+ const start=cutoff.toISOString().slice(0,10),groups=new Map(),units=new Set(),bases=new Set();
+ let numeric=0,undated=0,outside=0;
+ for(const entry of rows){const d=day(entry.date),v=entry.value,valid=typeof v==="number"&&Number.isFinite(v);if(!d){if(valid)undated++;continue;}if(d<start||d>end){outside++;continue;}if(!groups.has(d))groups.set(d,{date:d,values:new Set()});if(!valid)continue;numeric++;groups.get(d).values.add(v);units.add(String(entry.row?.unit??""));const basis=entry.row?.date_basis;if(typeof basis==="string"&&basis)bases.add(basis);}
+ const sorted=[...groups.values()].sort((a,b)=>a.date.localeCompare(b.date)),conflicts=sorted.filter(g=>g.values.size>1).length;
+ const points=sorted.map(g=>({date:g.date,time:Date.parse(g.date+"T00:00:00Z"),value:g.values.size===1?[...g.values][0]:null}));
+ const validPoints=points.filter(p=>p.value!==null),distinctDates=sorted.filter(g=>g.values.size>0).length;
+ const result={points,distinctDates,numeric,undated,outside,conflicts,start,end,constant:false,state:"ready"};
+ if(units.size>1)result.state="mixed_units";else if(conflicts)result.state="conflict";else if(bases.size>1)result.state="mixed_dates";else if(distinctDates<2)result.state=distinctDates===1?"single_date":"no_history";else result.constant=validPoints.every(p=>p.value===validPoints[0].value);
+ return result;
+}
+ root.PSDCalendarData=Object.freeze({historyTrend,conditionalVersion,acceptUnchanged,boundedStore,rememberHistory,historyTTL,FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,revisedActual,apiForecast,sameRows,rawRecord});
 })(typeof window!=="undefined"?window:globalThis);

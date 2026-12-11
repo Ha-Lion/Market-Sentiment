@@ -829,7 +829,7 @@
   }
   .ec-page .ec-table th,.ec-page .ec-table td{padding-left:8px!important;padding-right:8px!important;}
   .ec-page .ec-table thead th,.ec-page .ec-table tbody tr:not(.ec-day-row)>td{text-align:center;vertical-align:middle;}
-  .ec-page .ec-table th.ec-event-heading,.ec-page .ec-table td.ec-event{text-align:left;vertical-align:middle;overflow-wrap:anywhere;}
+  .ec-page .ec-table th.ec-event-heading,.ec-page .ec-table tbody tr:not(.ec-day-row)>td.ec-event{text-align:left;vertical-align:middle;overflow-wrap:anywhere;}
   .ec-page .ec-table .ec-country,.ec-page .ec-table .ec-assets,.ec-page .ec-table .ec-event-actions{justify-content:center;align-items:center;}
   .ec-page .ec-table tbody tr:not(.ec-day-row)>td:not(.ec-event){padding-left:5px!important;padding-right:5px!important;}
   .ec-page .ec-table td.ec-assets-cell{overflow-wrap:anywhere;}
@@ -871,7 +871,7 @@
         <div class="ec-heading-row">
           <h1>Economic Calendar</h1>
           <div class="ec-beta-notice" role="note" aria-label="Beta notice">
-            <strong>BETA:</strong> Economic data is still being verified. <strong>Target release: mid-November 2026 (estimated).</strong>
+            <strong>BETA:</strong> Economic data is being verified and coverage is expanding.
           </div>
         </div>
         <p>Live economic releases, expectations and market-relevant events.</p>
@@ -1153,7 +1153,7 @@
   <script src="glossary.js?v=1" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-client.js?v=20261211-calendar-cache" defer></script>
-  <script src="calendar-data-v5.js?v=2"></script>
+  <script src="calendar-data-v5.js?v=3"></script>
 
   <script>
   (() => {
@@ -1909,6 +1909,7 @@
     function economicValueLabel(value,field,event){
       const provenance=field==="Previous"?event?.previous_provenance:field==="Actual"?event?.actual_provenance:null;
       const parts=[field+": "+displayFeedText(value)];
+      if(field==="PSD AI Forecast"&&feedText(value)==="")parts.push("No verified Kaggle prediction supplied for this event");
       if(feedText(event?.unit)!=="")parts.push("Unit: "+feedText(event.unit));
       if(provenance)parts.push("Source provenance: "+feedText(provenance));
       if(event?.release_verification_status)parts.push("Verification: "+feedText(event.release_verification_status));
@@ -2010,7 +2011,7 @@
             <td class="ec-time">${esc(eventTimeText(e))}</td>
             <td class="ec-meta-cell">${formatValue(e.frequency)}</td>
             <td class="ec-country-cell"><span class="ec-country" title="${esc(c.name)}">${flagMarkup(c.flag,c.name)}<strong>${esc(c.code||"—")}</strong></span></td>
-            <td class="ec-meta-cell">${formatValue(e.category)}</td>
+            <td class="ec-meta-cell"${feedText(e.category)===""?' title="Category not yet supplied by Beeks"':""}>${formatValue(e.category)}</td>
             <td><span class="impact ${impact}">${esc(impactLabel(e))}</span></td>
             <td class="ec-event">
               <button class="ec-event-link" type="button" data-open-event="${esc(eventUIKey(e))}">${esc(calendarEventDisplayName(e))}</button>
@@ -2023,7 +2024,7 @@
             <td class="value muted ec-forecast-pending"${economicValueLabel(CalendarData.aiPrediction(e),"PSD AI Forecast",e)}>${formatValue(CalendarData.aiPrediction(e))}</td>
             <td class="value ${actualClass(e)}"${economicValueLabel(e.actual,"Actual",e)}>${narrativeActualDetails(e)?`<button class="ec-report-detail-link" type="button" data-open-event="${esc(eventUIKey(e))}" aria-label="Open exact supplied value">Details</button>`:formatValue(e.actual)}</td>
             <td class="value"${economicValueLabel(CalendarData.revisedActual(e),"Revised Actual",e)}>${formatValue(CalendarData.revisedActual(e))}</td>
-            <td class="ec-assets-cell"><div class="ec-assets">${assets.map(a=>`<span class="ec-chip">${esc(a)}</span>`).join("")||'<span class="muted">—</span>'}</div></td>
+            <td class="ec-assets-cell"><div class="ec-assets">${assets.map(a=>`<span class="ec-chip">${esc(a)}</span>`).join("")||'<span class="muted" title="No authoritative relevant-asset mapping supplied">—</span>'}</div></td>
             <td class="ec-actions-cell">
               <div class="ec-event-actions">
                 <button class="ec-icon-btn" type="button" title="Add to calendar" aria-label="Add to calendar" data-action="calendar" data-event-id="${esc(eventUIKey(e))}">📅</button>
@@ -2192,38 +2193,25 @@
           if(values)paintSparkline(canvas,values);
         }
       }):null;
-    function paintSparkline(canvas,rows){
+    function paintSparkline(canvas,points){
       if(!canvas.isConnected)return;
-      const rect=canvas.getBoundingClientRect();
-      const w=rect.width,h=rect.height;
+      const rect=canvas.getBoundingClientRect(),w=rect.width,h=rect.height;
       if(w<=0||h<=0)return;
       const dpr=window.devicePixelRatio||1;
-      const pixelWidth=Math.max(1,Math.round(w*dpr));
-      const pixelHeight=Math.max(1,Math.round(h*dpr));
-      if(canvas.width!==pixelWidth)canvas.width=pixelWidth;
-      if(canvas.height!==pixelHeight)canvas.height=pixelHeight;
-      const ctx=canvas.getContext("2d");
-      if(!ctx)return;
-      ctx.setTransform(dpr,0,0,dpr,0,0);
-      const pad=3;
-      const measured=rows.filter(v=>v!==null);
-      if(measured.length<2)return;
-      let min=Math.min(...measured),max=Math.max(...measured);
-      if(min===max){min-=1;max+=1;}
+      canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));
+      const ctx=canvas.getContext("2d");if(!ctx)return;
+      ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+      const pad=4,measured=points.filter(p=>p.value!==null);if(measured.length<2)return;
+      let min=Math.min(...measured.map(p=>p.value)),max=Math.max(...measured.map(p=>p.value));
+      if(min===max){const margin=Math.max(Math.abs(min)*.08,1);min-=margin;max+=margin;}
+      const first=points[0].time,span=points.at(-1).time-first||1;
+      const xy=p=>[pad+Math.max(0,w-pad*2)*(p.time-first)/span,h-pad-(p.value-min)/(max-min)*Math.max(0,h-pad*2)];
       const accent=getComputedStyle(document.body).getPropertyValue("--ec-accent").trim()||"#365cff";
-      ctx.clearRect(0,0,w,h);
-      ctx.strokeStyle=accent;
-      ctx.lineWidth=1.5;
-      ctx.beginPath();
+      ctx.strokeStyle=accent;ctx.fillStyle=accent;ctx.lineWidth=1.5;ctx.beginPath();
       let connected=false;
-      rows.forEach((v,i)=>{
-        if(v===null){connected=false;return;}
-        const x=pad+(w-pad*2)*(i/(rows.length-1));
-        const y=h-pad-((v-min)/(max-min))*(h-pad*2);
-        if(!connected)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-        connected=true;
-      });
+      for(const p of points){if(p.value===null){connected=false;continue;}const [x,y]=xy(p);if(connected)ctx.lineTo(x,y);else ctx.moveTo(x,y);connected=true;}
       ctx.stroke();
+      for(const p of measured){const [x,y]=xy(p);ctx.beginPath();ctx.arc(x,y,1.65,0,Math.PI*2);ctx.fill();}
     }
     function clearSparkline(host){
       const old=host.querySelector("canvas");
@@ -2231,16 +2219,16 @@
       host.replaceChildren();host.style.borderBottom="";
     }
     function drawSparkline(host,history){
-      const rows=historyRows(history);
-      clearSparkline(host);
-      if(historyHasMixedUnits(rows)){host.textContent="Mixed units";host.title="Exact observations available in Details; no common scale plotted.";return;}
-      const values=rows.map(x=>x.value);
-      if(values.filter(v=>v!==null).length<2){host.textContent="No history";host.title="Insufficient supplied numeric Actual observations for a trend";return;}
-      const canvas=document.createElement("canvas");
-      canvas.className="ec-spark";canvas.title="Supplied historical Actual observations";
+      const trend=CalendarData.historyTrend(historyRows(history));clearSparkline(host);
+      const evidence=trend.distinctDates+" distinct dated observation(s) in the last 12 months; "+trend.numeric+" numeric source record(s).";
+      const messages={mixed_units:"Mixed units",conflict:"Conflicting history",mixed_dates:"Mixed date basis",single_date:"1 observation date",no_history:"No 12M history"};
+      if(trend.state!=="ready"){host.textContent=messages[trend.state];host.title=evidence+" All source observations remain available in Details.";return;}
+      const canvas=document.createElement("canvas");canvas.className="ec-spark";
+      canvas.title=evidence+(trend.constant?" Identical values on distinct dates (constant series).":"");canvas.setAttribute("aria-label",canvas.title);
       host.title=canvas.title;host.style.borderBottom="0";host.append(canvas);
-      sparklineValues.set(canvas,values);
-      requestAnimationFrame(()=>{if(!canvas.isConnected)return;paintSparkline(canvas,values);sparklineResizeObserver?.observe(canvas);});
+      if(trend.constant){const label=document.createElement("span");label.style.cssText="display:block;font-size:9px;line-height:1.2";label.textContent="Constant · "+trend.distinctDates+" dates";host.append(label);}
+      sparklineValues.set(canvas,trend.points);
+      requestAnimationFrame(()=>{if(!canvas.isConnected)return;paintSparkline(canvas,trend.points);sparklineResizeObserver?.observe(canvas);});
     }
 
     function scheduleSparklineHydration(){
