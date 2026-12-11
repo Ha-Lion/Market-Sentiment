@@ -273,6 +273,45 @@
       display:none;
     }
 
+    .custom-chart-search{
+      padding:8px 9px;
+      border-bottom:1px solid var(--line);
+    }
+    .custom-chart-search label{
+      display:block;
+      margin-bottom:4px;
+      color:var(--muted);
+      font-size:11px;
+      font-weight:700;
+    }
+    .custom-chart-search-row{
+      display:flex;
+      align-items:stretch;
+      gap:6px;
+    }
+    .custom-chart-search input{
+      flex:1 1 auto;
+      min-width:0;
+      width:100%;
+      margin:0;
+      min-height:40px;
+      font-size:16px;
+    }
+    .custom-chart-search button{
+      flex:0 0 auto;
+      min-height:40px;
+      padding:6px 12px;
+      font-size:12px;
+      font-weight:700;
+    }
+    .custom-chart-search small{
+      display:block;
+      margin-top:5px;
+      color:var(--muted);
+      font-size:11px;
+      line-height:1.35;
+    }
+
     @media(max-width:768px){
       .charts-wrap{
         padding:8px;
@@ -406,6 +445,14 @@
           <label for="mobileChartSelect">Select market chart</label>
           <select id="mobileChartSelect" class="charts-select"></select>
         </div>
+        <form id="customChartForm" class="custom-chart-search">
+          <label for="customChartSymbol">Open another market symbol</label>
+          <div class="custom-chart-search-row">
+            <input id="customChartSymbol" class="charts-select" type="search" placeholder="e.g. NYSE:IBM" maxlength="100" autocomplete="off" autocapitalize="characters" spellcheck="false" required aria-describedby="customChartHelp">
+            <button type="submit" class="quick-btn">Open chart</button>
+          </div>
+          <small id="customChartHelp">Enter an exchange:ticker, or tap the symbol inside the TradingView chart to search by name. The heading shows the starting chart.</small>
+        </form>
         <div class="chart-header">
           <div class="chart-title-row">
             <h2 id="chartTitle" class="chart-title">S&P 500</h2>
@@ -511,15 +558,34 @@
 
     const quickGrid = document.getElementById("quickGrid");
     const mobileChartSelect = document.getElementById("mobileChartSelect");
+    const customChartForm = document.getElementById("customChartForm");
+    const customChartSymbol = document.getElementById("customChartSymbol");
     const chartTitle = document.getElementById("chartTitle");
     const chartSubtitle = document.getElementById("chartSubtitle");
     const tvShell = document.getElementById("tvShell");
 
+    function normalizeChartSymbol(raw){
+      const symbol = String(raw || "").trim().toUpperCase();
+      return /^[A-Z0-9_.-]{1,30}:[A-Z0-9_./!+-]{1,65}$/.test(symbol) ? symbol : "";
+    }
+
     const requestedSymbol = new URLSearchParams(window.location.search).get("symbol");
-    let currentSymbol = CHARTS.some(item=>item.symbol===requestedSymbol) ? requestedSymbol : "AMEX:SPY";
+    let currentSymbol = normalizeChartSymbol(requestedSymbol) || "AMEX:SPY";
 
     function findChart(symbol){
-      return CHARTS.find(item => item.symbol === symbol) || CHARTS[0];
+      return CHARTS.find(item => item.symbol === symbol) || {label:symbol.split(":").pop(), symbol};
+    }
+
+    function syncChartPicker(){
+      mobileChartSelect.querySelectorAll("option[data-custom-symbol]").forEach(option => option.remove());
+      if(!CHARTS.some(item => item.symbol === currentSymbol)){
+        const option = document.createElement("option");
+        option.value = currentSymbol;
+        option.textContent = "Custom: " + currentSymbol;
+        option.dataset.customSymbol = "true";
+        mobileChartSelect.appendChild(option);
+      }
+      mobileChartSelect.value = currentSymbol;
     }
 
     function initControls(){
@@ -548,13 +614,25 @@
           quickGrid.appendChild(btn);
         });
       });
-      mobileChartSelect.value = currentSymbol;
+      syncChartPicker();
       mobileChartSelect.addEventListener("change", () => selectChart(mobileChartSelect.value));
+      customChartSymbol.addEventListener("input", () => customChartSymbol.setCustomValidity(""));
+      customChartForm.addEventListener("submit", event => {
+        event.preventDefault();
+        const symbol = normalizeChartSymbol(customChartSymbol.value);
+        if(!symbol){
+          customChartSymbol.setCustomValidity("Enter an exchange and ticker, for example NYSE:IBM.");
+          customChartSymbol.reportValidity();
+          return;
+        }
+        customChartSymbol.setCustomValidity("");
+        selectChart(symbol);
+      });
     }
 
     function selectChart(symbol){
       currentSymbol = symbol;
-      mobileChartSelect.value = symbol;
+      syncChartPicker();
 
       document.querySelectorAll(".quick-btn").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.symbol === symbol);
@@ -591,7 +669,7 @@
         theme: dark ? "dark" : "light",
         style: "1",
         locale: "en",
-        allow_symbol_change: false,
+        allow_symbol_change: true,
         calendar: false,
         support_host: "https://www.tradingview.com",
         hide_side_toolbar: true,
