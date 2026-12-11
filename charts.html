@@ -269,7 +269,11 @@
       }
     }
 
-    @media(max-width:700px){
+    .mobile-chart-picker{
+      display:none;
+    }
+
+    @media(max-width:768px){
       .charts-wrap{
         padding:8px;
       }
@@ -277,19 +281,35 @@
         display:block;
       }
       .provider-pill{
-        display:inline-flex;
-        margin-top:8px;
+        display:none;
       }
-      .quick-grid{
-        grid-template-columns:repeat(2,1fr);
+      .mobile-chart-picker{
+        display:block;
+        padding:7px 9px;
+        border-bottom:1px solid var(--line);
+      }
+      .mobile-chart-picker label{
+        display:block;
+        margin-bottom:4px;
+        color:var(--muted);
+        font-size:11px;
+        font-weight:700;
+      }
+      .mobile-chart-picker .charts-select{
+        margin:0;
+        min-height:40px;
+        font-size:16px;
+      }
+      .chart-card{
+        min-height:0;
       }
       .tv-shell{
         height:560px;
-        min-height:560px;
+        min-height:0;
       }
       .tradingview-widget-container,
       .tradingview-widget-container__widget{
-        min-height:560px;
+        min-height:0;
       }
     }
 
@@ -434,6 +454,10 @@
       </aside>
 
       <section class="chart-card">
+        <div class="mobile-chart-picker">
+          <label for="mobileChartSelect">Select market chart</label>
+          <select id="mobileChartSelect" class="charts-select"></select>
+        </div>
         <div class="chart-header">
           <div class="chart-title-row">
             <h2 id="chartTitle" class="chart-title">S&P 500</h2>
@@ -538,6 +562,7 @@
     };
 
     const quickGrid = document.getElementById("quickGrid");
+    const mobileChartSelect = document.getElementById("mobileChartSelect");
     const chartTitle = document.getElementById("chartTitle");
     const chartSubtitle = document.getElementById("chartSubtitle");
     const tvShell = document.getElementById("tvShell");
@@ -551,6 +576,15 @@
 
     function initControls(){
       GROUPS.forEach(group => {
+        const options = document.createElement("optgroup");
+        options.label = group.name;
+        group.items.forEach(item => {
+          const option = document.createElement("option");
+          option.value = item.symbol;
+          option.textContent = item.label;
+          options.appendChild(option);
+        });
+        mobileChartSelect.appendChild(options);
         const groupTitle = document.createElement("div");
         groupTitle.className = "group-title";
         groupTitle.textContent = group.name;
@@ -566,10 +600,13 @@
           quickGrid.appendChild(btn);
         });
       });
+      mobileChartSelect.value = currentSymbol;
+      mobileChartSelect.addEventListener("change", () => selectChart(mobileChartSelect.value));
     }
 
     function selectChart(symbol){
       currentSymbol = symbol;
+      mobileChartSelect.value = symbol;
 
       document.querySelectorAll(".quick-btn").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.symbol === symbol);
