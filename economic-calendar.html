@@ -1066,7 +1066,7 @@
           <thead>
             <tr>
               <th class="ec-heading-compact">Time</th><th class="ec-heading-compact">Frequency</th><th class="ec-heading-compact">Ctry</th><th class="ec-heading-compact">Category</th><th>Impact</th><th class="ec-event-heading">Event</th>
-              <th>12M History</th><th class="ec-heading-compact">Unit</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow" title="API forecast supplied through the Calendar feed">API<br>Forecast</th><th class="ec-heading-forecast-narrow" title="Verified Kaggle prediction linked to this Event ID">AI<br>Prediction</th><th class="ec-heading-compact">Release<br>Final</th><th class="ec-heading-compact">Revised<br>Actual</th><th class="ec-heading-compact">Relevant<br>Assets</th><th>Actions</th>
+              <th>12M History</th><th class="ec-heading-compact">Unit</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow" title="API forecast supplied through the Calendar feed">Other<br>Forecasts</th><th class="ec-heading-forecast-narrow" title="Verified Kaggle prediction linked to this Event ID">PSD AI<br>Forecast</th><th class="ec-heading-compact">Release<br>Final</th><th class="ec-heading-compact">Revised<br>Actual</th><th class="ec-heading-compact">Relevant<br>Assets</th><th>Actions</th>
             </tr>
           </thead>
           <tbody id="calendar-body">
@@ -2015,8 +2015,8 @@
             <td class="ec-history-cell"><span class="ec-spark-empty" data-spark-event="${esc(eventUIKey(e))}">…</span></td>
             <td class="ec-meta-cell">${formatValue(e.unit)}</td>
             <td class="value muted"${economicValueLabel(e.previous,"Previous",e)}>${formatValue(e.previous)}</td>
-            <td class="value"${economicValueLabel(CalendarData.apiForecast(e),"API Forecast",e)}>${formatValue(CalendarData.apiForecast(e))}</td>
-            <td class="value muted ec-forecast-pending"${economicValueLabel(CalendarData.aiPrediction(e),"AI Prediction",e)}>${formatValue(CalendarData.aiPrediction(e))}</td>
+            <td class="value"${economicValueLabel(CalendarData.apiForecast(e),"Other Forecasts",e)}>${formatValue(CalendarData.apiForecast(e))}</td>
+            <td class="value muted ec-forecast-pending"${economicValueLabel(CalendarData.aiPrediction(e),"PSD AI Forecast",e)}>${formatValue(CalendarData.aiPrediction(e))}</td>
             <td class="value ${actualClass(e)}"${economicValueLabel(e.actual,"Actual",e)}>${narrativeActualDetails(e)?`<button class="ec-report-detail-link" type="button" data-open-event="${esc(eventUIKey(e))}" aria-label="Open exact supplied value">Details</button>`:formatValue(e.actual)}</td>
             <td class="value"${economicValueLabel(CalendarData.revisedActual(e),"Revised Actual",e)}>${formatValue(CalendarData.revisedActual(e))}</td>
             <td class="ec-assets-cell"><div class="ec-assets">${assets.map(a=>`<span class="ec-chip">${esc(a)}</span>`).join("")||'<span class="muted">—</span>'}</div></td>
@@ -2572,7 +2572,7 @@
       document.getElementById("event-report-details").hidden=!fullReport;
       document.getElementById("event-report-highlights").textContent=fullReport;
       document.getElementById("event-modal-kpis").innerHTML=[
-        ["Release Final",fullReport?"Details":e.actual],["API Forecast",CalendarData.apiForecast(e)],["AI Prediction",CalendarData.aiPrediction(e)],["Previous",e.previous],["Revised Actual",CalendarData.revisedActual(e)],["Impact",impactLabel(e)]
+        ["Release Final",fullReport?"Details":e.actual],["Other Forecasts",CalendarData.apiForecast(e)],["PSD AI Forecast",CalendarData.aiPrediction(e)],["Previous",e.previous],["Revised Actual",CalendarData.revisedActual(e)],["Impact",impactLabel(e)]
       ].map(([label,v])=>'<div class="ec-kpi"><span>'+esc(label)+'</span><strong>'+formatValue(v)+'</strong></div>').join("");
       document.getElementById("event-modal-context").innerHTML="<strong>"+esc(displayFeedText(e.country))+"</strong><br>"+formatValue(e.event_context)+(feedText(e.reference)!==""?"<br>Reference period: "+formatValue(e.reference):"");
       const details=[["PSDID",e.psdid],["Reference",e.reference],["Release date",e.native_day??e.day],["Currency",e.currency],["Unit",e.unit],["Scheduled time",rawScheduledTime(e)],["Actual received time",e.received_at],["Release status",e.status],["Source URL",e.source_url]];
@@ -3255,7 +3255,7 @@
       const uid=encodeURIComponent(feedText(e.id)||eventUIKey(e))+"@publicsentimentdash.com";
       const start=d?"DTSTART:"+icsStamp(d):"DTSTART;VALUE=DATE:"+day.replace(/-/g,"");
       const end=d?"DTEND:"+icsStamp(new Date(d.getTime()+60*60*1000)):"DTEND;VALUE=DATE:"+shiftCalendarDay(day,1).replace(/-/g,"");
-      return ["BEGIN:VEVENT","UID:"+uid,"DTSTAMP:"+icsStamp(new Date()),start,end,"SUMMARY:"+icsEscape(e.event),"DESCRIPTION:"+icsEscape(feedText(e.country)+" | Release Final: "+feedText(e.actual)+" | API Forecast: "+feedText(CalendarData.apiForecast(e))+" | AI Prediction: "+feedText(CalendarData.aiPrediction(e))+" | Previous: "+feedText(e.previous)+" | Revised Actual: "+feedText(CalendarData.revisedActual(e))),"END:VEVENT"].join("\r\n");
+      return ["BEGIN:VEVENT","UID:"+uid,"DTSTAMP:"+icsStamp(new Date()),start,end,"SUMMARY:"+icsEscape(e.event),"DESCRIPTION:"+icsEscape(feedText(e.country)+" | Release Final: "+feedText(e.actual)+" | Other Forecasts: "+feedText(CalendarData.apiForecast(e))+" | PSD AI Forecast: "+feedText(CalendarData.aiPrediction(e))+" | Previous: "+feedText(e.previous)+" | Revised Actual: "+feedText(CalendarData.revisedActual(e))),"END:VEVENT"].join("\r\n");
     }
     function downloadICS(e){
       const event=eventICS(e);
@@ -3491,7 +3491,7 @@
     // Export the agreed economic fields, technical identity and original
     // source JSON for lossless diagnostics. Do not guess missing values.
     function calendarCsvRows(rows){
-      const lines=[["PSDID","Name","Country","Unit","Frequency","Importance","Category","Release Date","Scheduled Release Time","Actual Received Time","Reference Period","Previous","API Forecast","AI Prediction","Release Final","Revised Actual","Event ID","Release Status","Raw Feed Record"]];
+      const lines=[["PSDID","Name","Country","Unit","Frequency","Importance","Category","Release Date","Scheduled Release Time","Actual Received Time","Reference Period","Previous","Other Forecasts","PSD AI Forecast","Release Final","Revised Actual","Event ID","Release Status","Raw Feed Record"]];
       for(const e of rows)lines.push([e.psdid,e.event,e.country,e.unit,e.frequency,e.importance,e.category,e.native_day??e.day??eventDayKey(e),rawScheduledTime(e),e.received_at,e.reference,e.previous,CalendarData.apiForecast(e),CalendarData.aiPrediction(e),e.actual,CalendarData.revisedActual(e),e.event_id??e.id,e.status,JSON.stringify(CalendarData.rawRecord(e))].map(feedText));
       return lines;
     }
