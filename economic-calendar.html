@@ -504,6 +504,22 @@
     .ec-settings-button{background:var(--ec-card);}
     .ec-settings-panel{display:none;padding:16px;border-bottom:1px solid var(--ec-border);background:var(--ec-card);}
     .ec-settings-panel.open{display:block;}
+    .ec-mobile-settings-tools{display:none;}
+    @media screen and (max-width:768px){
+      .ec-toolbar #export-csv,.ec-toolbar #export-ics,
+      .ec-toolbar #share-view,.ec-toolbar .ec-tz-strip{display:none!important;}
+      .ec-mobile-settings-tools{
+        display:grid;gap:10px;margin:0 0 10px;padding:10px;
+        border:1px solid var(--ec-border);border-radius:10px;background:var(--ec-soft2);
+      }
+      .ec-mobile-settings-tools h3{font-size:12px;margin:0;}
+      .ec-mobile-settings-tools .ec-tz-strip{
+        display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+        width:100%;padding:0;margin:0;border:0;gap:8px;overflow:visible;
+      }
+      .ec-mobile-settings-tools .ec-tz-btn{width:100%;min-height:34px;}
+      .ec-mobile-settings-tools #share-view{justify-self:start;min-height:34px;}
+    }
     .ec-settings-locked{opacity:.48;filter:grayscale(.25);}
     .ec-settings-login-note{padding:10px 12px;border:1px dashed var(--ec-border);border-radius:9px;color:var(--ec-muted);font-size:12px;margin-bottom:12px;}
     .ec-settings-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
@@ -915,6 +931,11 @@
       </div>
 
       <div id="settings-panel" class="ec-settings-panel" aria-hidden="true">
+        <section id="mobile-settings-tools" class="ec-mobile-settings-tools" aria-label="Calendar timezone and sharing">
+          <h3>Time zones</h3>
+          <div id="mobile-timezone-slot"></div>
+          <div id="mobile-share-slot"></div>
+        </section>
         <div id="settings-login-note" class="ec-settings-login-note">
           Log in to customize and permanently save these calendar settings to your account.
         </div>
@@ -2944,6 +2965,24 @@
       x.addEventListener("input",onCombinedFilterEdit);
     });
 
+
+    // Relocate the original controls on mobile; preserve their IDs, listeners and state.
+    const calendarMobileLayout=window.matchMedia("(max-width:768px)");
+    const calendarToolbar=document.querySelector(".ec-toolbar");
+    const calendarTimezoneStrip=calendarToolbar.querySelector(".ec-tz-strip");
+    const calendarShareButton=document.getElementById("share-view");
+    function syncCalendarMobileToolbar(){
+      if(calendarMobileLayout.matches){
+        document.getElementById("mobile-timezone-slot").appendChild(calendarTimezoneStrip);
+        document.getElementById("mobile-share-slot").appendChild(calendarShareButton);
+      }else{
+        calendarToolbar.insertBefore(calendarTimezoneStrip,calendarToolbar.querySelector(".ec-toolbar-spacer"));
+        calendarToolbar.appendChild(calendarShareButton);
+      }
+    }
+    syncCalendarMobileToolbar();
+    if(calendarMobileLayout.addEventListener) calendarMobileLayout.addEventListener("change",syncCalendarMobileToolbar);
+    else calendarMobileLayout.addListener(syncCalendarMobileToolbar);
 
     document.getElementById("export-csv").addEventListener("click",exportVisibleCSV);
     document.getElementById("export-ics").addEventListener("click",exportVisibleICS);
