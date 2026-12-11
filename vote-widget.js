@@ -416,6 +416,7 @@ function psdCreateVoteWidget(){
   - Does not touch vote logic, Supabase logic, GA4, structured data, ad banner, footer links, or live update logic.
 */
 function psdShouldShowPdfWidget(){
+  if(window.matchMedia("(max-width:768px)").matches) return false;
   const path = window.location.pathname.toLowerCase();
   return (
     path === "/" ||
