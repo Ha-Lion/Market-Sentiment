@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Economic Calendar V3.3.3 | forecast column cosmetic split from V3.3.2 | existing feed and forecast values unchanged -->
+<!-- Calendar V5 compact preparation | current Contabo compatibility | isolated development -->
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -795,7 +795,7 @@
   .ec-page .ec-summary .ec-stat strong{font-size:12px;line-height:1.15;margin-top:1px;}
   .ec-page .ec-summary .ec-stat small{font-size:8px;line-height:1.1;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   /* Compact public calendar: reserve narrow value columns; event names absorb remaining space. */
-  .ec-page .ec-table{table-layout:fixed;min-width:1550px;width:100%;}
+  .ec-page .ec-table{table-layout:fixed;min-width:1500px;width:100%;}
   .ec-page .ec-table col.ec-col-time{width:60px;}
   .ec-page .ec-table col.ec-col-frequency{width:82px;}
   .ec-page .ec-table col.ec-col-country{width:62px;}
@@ -805,9 +805,8 @@
   .ec-page .ec-table col.ec-col-history{width:165px;}
   .ec-page .ec-table col.ec-col-unit{width:72px;}
   .ec-page .ec-table col.ec-col-previous{width:82px;}
-  .ec-page .ec-table col.ec-col-psd-forecast{width:66px;}
-  .ec-page .ec-table col.ec-col-ai-forecast{width:66px;}
-  .ec-page .ec-table col.ec-col-other-forecasts{width:98px;}
+  .ec-page .ec-table col.ec-col-api-forecast{width:88px;}
+  .ec-page .ec-table col.ec-col-ai-forecast{width:88px;}
   .ec-page .ec-table col.ec-col-actual{width:78px;}
   .ec-page .ec-table col.ec-col-revised{width:78px;}
   .ec-page .ec-table col.ec-col-assets{width:108px;}
@@ -1061,17 +1060,17 @@
           <colgroup>
             <col class="ec-col-time"><col class="ec-col-frequency"><col class="ec-col-country"><col class="ec-col-category"><col class="ec-col-impact">
             <col class="ec-col-event"><col class="ec-col-history"><col class="ec-col-unit"><col class="ec-col-previous">
-            <col class="ec-col-psd-forecast"><col class="ec-col-ai-forecast"><col class="ec-col-other-forecasts"><col class="ec-col-actual"><col class="ec-col-revised">
+            <col class="ec-col-api-forecast"><col class="ec-col-ai-forecast"><col class="ec-col-actual"><col class="ec-col-revised">
             <col class="ec-col-assets"><col class="ec-col-actions">
           </colgroup>
           <thead>
             <tr>
               <th class="ec-heading-compact">Time</th><th class="ec-heading-compact">Frequency</th><th class="ec-heading-compact">Ctry</th><th class="ec-heading-compact">Category</th><th>Impact</th><th class="ec-event-heading">Event</th>
-              <th>12M History</th><th class="ec-heading-compact">Unit</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow">PSD<br>Forecast</th><th class="ec-heading-forecast-narrow">AI<br>Forecast</th><th class="ec-heading-compact">Other<br>Forecasts</th><th class="ec-heading-compact">Actual</th><th class="ec-heading-compact">Revised</th><th class="ec-heading-compact">Relevant<br>Assets</th><th>Actions</th>
+              <th>12M History</th><th class="ec-heading-compact">Unit</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow" title="API forecast supplied through the Calendar feed">API<br>Forecast</th><th class="ec-heading-forecast-narrow" title="Verified Kaggle prediction linked to this Event ID">AI<br>Prediction</th><th class="ec-heading-compact">Release<br>Final</th><th class="ec-heading-compact">Revised<br>Actual</th><th class="ec-heading-compact">Relevant<br>Assets</th><th>Actions</th>
             </tr>
           </thead>
           <tbody id="calendar-body">
-            <tr><td colspan="16" class="ec-loading">Loading economic calendar…</td></tr>
+            <tr><td colspan="15" class="ec-loading">Loading economic calendar…</td></tr>
           </tbody>
         </table>
       </div>
@@ -1159,12 +1158,14 @@
   <script src="glossary.js?v=1" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-client.js?v=20261125-contabo3" defer></script>
+  <script src="calendar-data-v5.js?v=1"></script>
 
   <script>
   (() => {
     "use strict";
 
-    const FEED_URL = "https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed";
+    const CalendarData=window.PSDCalendarData;
+    const FEED_URL=CalendarData.FEED_URL;
     const DETAIL_HISTORY_URL = "https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-history";
     const REACTION_URL = "https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-reaction";
     const AUTO_REFRESH_MS = 5 * 1000;
@@ -1577,7 +1578,7 @@
     const FEED_REQUEST_TIMEOUT_MS = 23000;
     const CACHE_FALLBACK_MS = 24 * 60 * 60 * 1000;
     const calendarSnapshots = new Map();
-    const calendarCacheKey = "psd-economic-calendar-snapshot-v1:";
+    const calendarCacheKey = "psd-economic-calendar-snapshot-v5:";
     function calendarView(){
       const range=getRange(currentRange);
       const countries=[...new Set(settings.countries.map(c=>String(c).toUpperCase()==="UK"?"GB":String(c).toUpperCase()))].sort();
@@ -1984,7 +1985,7 @@
       if(!rows.length){
         lastCalendarTableMarkup=null;
         const message=allEvents.length?"No events match your current settings and filters.":activeSnapshot?.complete?"No scheduled events in this range.":"Checking for calendar updates…";
-        body.innerHTML='<tr><td colspan="16" class="ec-empty">'+esc(message)+'</td></tr>';
+        body.innerHTML='<tr><td colspan="15" class="ec-empty">'+esc(message)+'</td></tr>';
         updateCountdown();
         return;
       }
@@ -1995,7 +1996,7 @@
         const d=eventScheduledDate(e);
         const dk=eventDayKey(e);
         if(dk!==lastDay){
-          html+=`<tr class="ec-day-row" data-ec-row-key="day:${esc(dk)}"><td colspan="16">${esc(eventDayLabel(e))}</td></tr>`;
+          html+=`<tr class="ec-day-row" data-ec-row-key="day:${esc(dk)}"><td colspan="15">${esc(eventDayLabel(e))}</td></tr>`;
           lastDay=dk;
         }
         const impact=impactStyle(e);
@@ -2014,11 +2015,10 @@
             <td class="ec-history-cell"><span class="ec-spark-empty" data-spark-event="${esc(eventUIKey(e))}">…</span></td>
             <td class="ec-meta-cell">${formatValue(e.unit)}</td>
             <td class="value muted"${economicValueLabel(e.previous,"Previous",e)}>${formatValue(e.previous)}</td>
-            <td class="value muted ec-forecast-pending"${economicValueLabel(e.psd_forecast,"PSD Forecast",e)}>${formatValue(e.psd_forecast)}</td>
-            <td class="value muted ec-forecast-pending"${economicValueLabel(e.ai_forecast,"AI Forecast",e)}>${formatValue(e.ai_forecast)}</td>
-            <td class="value"${economicValueLabel(e.forecast,"Forecast",e)}>${formatValue(e.forecast)}</td>
+            <td class="value"${economicValueLabel(CalendarData.apiForecast(e),"API Forecast",e)}>${formatValue(CalendarData.apiForecast(e))}</td>
+            <td class="value muted ec-forecast-pending"${economicValueLabel(CalendarData.aiPrediction(e),"AI Prediction",e)}>${formatValue(CalendarData.aiPrediction(e))}</td>
             <td class="value ${actualClass(e)}"${economicValueLabel(e.actual,"Actual",e)}>${narrativeActualDetails(e)?`<button class="ec-report-detail-link" type="button" data-open-event="${esc(eventUIKey(e))}" aria-label="Open exact supplied value">Details</button>`:formatValue(e.actual)}</td>
-            <td class="value"${economicValueLabel(e.revised,"Revised",e)}>${formatValue(e.revised)}</td>
+            <td class="value"${economicValueLabel(CalendarData.revisedActual(e),"Revised Actual",e)}>${formatValue(CalendarData.revisedActual(e))}</td>
             <td class="ec-assets-cell"><div class="ec-assets">${assets.map(a=>`<span class="ec-chip">${esc(a)}</span>`).join("")||'<span class="muted">—</span>'}</div></td>
             <td class="ec-actions-cell">
               <div class="ec-event-actions">
@@ -2166,7 +2166,7 @@
             const r=rows[Number(btn.dataset.histIndex)];
             if(!r||!callout)return;
             const rect=btn.getBoundingClientRect(),wrap=host.parentElement.getBoundingClientRect(),v=r.row;
-            callout.innerHTML="<strong>"+esc(displayFeedText(v.date))+"</strong>Actual: <b>"+formatValue(v.actual)+"</b><br>Forecast: "+formatValue(v.forecast)+" · Previous: "+formatValue(v.previous)+" · Revised: "+formatValue(v.revised)+"<br>Unit: "+formatValue(v.unit)+(v.reference?" · Reference: "+formatValue(v.reference):"")+(v.actual_provenance?"<br>"+esc(feedText(v.actual_provenance)):"")+(mixed?"<br>Mixed units: no common numerical scale plotted.":"");
+            callout.innerHTML="<strong>"+esc(displayFeedText(v.date))+"</strong>Actual: <b>"+formatValue(v.actual)+"</b><br>Forecast: "+formatValue(v.forecast)+" · Previous: "+formatValue(v.previous)+" · Revised Actual: "+formatValue(CalendarData.revisedActual(v))+"<br>Unit: "+formatValue(v.unit)+(v.reference?" · Reference: "+formatValue(v.reference):"")+(v.actual_provenance?"<br>"+esc(feedText(v.actual_provenance)):"")+(mixed?"<br>Mixed units: no common numerical scale plotted.":"");
             callout.hidden=false;
             callout.style.left=Math.max(8,Math.min(rect.left-wrap.left,wrap.width-220))+"px";
             callout.style.top=Math.max(8,rect.top-wrap.top-76)+"px";
@@ -2572,11 +2572,10 @@
       document.getElementById("event-report-details").hidden=!fullReport;
       document.getElementById("event-report-highlights").textContent=fullReport;
       document.getElementById("event-modal-kpis").innerHTML=[
-        ["Actual",fullReport?"Details":e.actual],["Forecast",e.forecast],["Previous",e.previous],
-        ...(feedText(e.revised)!==""?[["Revised Previous",e.revised]]:[]),["Impact",impactLabel(e)]
+        ["Release Final",fullReport?"Details":e.actual],["API Forecast",CalendarData.apiForecast(e)],["AI Prediction",CalendarData.aiPrediction(e)],["Previous",e.previous],["Revised Actual",CalendarData.revisedActual(e)],["Impact",impactLabel(e)]
       ].map(([label,v])=>'<div class="ec-kpi"><span>'+esc(label)+'</span><strong>'+formatValue(v)+'</strong></div>').join("");
       document.getElementById("event-modal-context").innerHTML="<strong>"+esc(displayFeedText(e.country))+"</strong><br>"+formatValue(e.event_context)+(feedText(e.reference)!==""?"<br>Reference period: "+formatValue(e.reference):"");
-      const details=[["Reference",e.reference],["Currency",e.currency],["Unit",e.unit],["Scheduled time",rawScheduledTime(e)],["Source URL",e.source_url]];
+      const details=[["PSDID",e.psdid],["Reference",e.reference],["Release date",e.native_day??e.day],["Currency",e.currency],["Unit",e.unit],["Scheduled time",rawScheduledTime(e)],["Actual received time",e.received_at],["Release status",e.status],["Source URL",e.source_url]];
       document.getElementById("event-modal-source").innerHTML=details.filter(x=>feedText(x[1])!=="").map(([k,v])=>esc(k)+": "+formatValue(v)).join("<br>")+'<br><a href="data-sources.html">Data Sources &amp; Licensing</a>';
     }
 
@@ -2687,7 +2686,7 @@
         if(!res.ok)throw new Error(`Calendar feed HTTP ${res.status}: ${feedText(data?.error)||"request failed"}`);
         if(!Array.isArray(data?.events)||!data.events.every(e=>e&&typeof e==="object"&&!Array.isArray(e)))throw new Error("Calendar feed returned an invalid response");
         console.debug("[Calendar response]",{elapsed_ms:Date.now()-startedAt,http_status:res.status,range:requestRange,complete:data.complete,partial:data.partial,event_count:data.events.length});
-        return data;
+        return CalendarData.normalizeEnvelope(data);
       }catch(err){
         if(timedOut && !signal?.aborted)throw new Error(`Calendar feed timed out after ${timeoutMs} ms`);
         throw err;
@@ -2740,8 +2739,11 @@
     }
     function commitCalendarSnapshot(snapshot){
       const old=activeSnapshot,oldRows=allEvents;
+      const crossedRelease=Boolean(old&&snapshot&&oldRows.some(e=>{const t=eventScheduledDate(e)?.getTime();return Number.isFinite(t)&&t>old.receivedAt&&t<=snapshot.receivedAt;}));
+      const unchanged=Boolean(old&&snapshot&&old.key===snapshot.key&&old.complete===snapshot.complete&&!crossedRelease&&CalendarData.sameRows(oldRows,snapshot.rows));
+      if(unchanged)snapshot.rows=oldRows;
       activeSnapshot=snapshot;allEvents=snapshot?.rows||[];
-      try{ensureEventUIKeys();render();}
+      try{if(!unchanged){ensureEventUIKeys();render();}else{applyReminderButtonStates();updateCountdown();}}
       catch(err){activeSnapshot=old;allEvents=oldRows;ensureEventUIKeys();lastCalendarTableMarkup=null;try{render();}catch(_err){}throw err;}
       lastFetchAt=snapshot?new Date(snapshot.receivedAt):null;
       const updated=document.getElementById("last-updated");
@@ -3224,6 +3226,7 @@
     // UI-only occurrence keys are kept outside the source objects. Duplicates
     // remain visible and exportable for upstream investigation.
     let eventKeys=new WeakMap();
+    let eventsByUIKey=new Map();
     function uiBase(e){
       const supplied=e?.id??e?.official_event_id??e?.provider_event_id;
       return supplied!==null&&supplied!==undefined&&supplied!==""?["source",feedText(supplied)]:
@@ -3231,17 +3234,17 @@
     }
     function eventUIKey(e,index=0){return eventKeys.get(e)||JSON.stringify([uiBase(e),index]);}
     function ensureEventUIKeys(){
-      eventKeys=new WeakMap();
+      eventKeys=new WeakMap();eventsByUIKey=new Map();
       const counts=new Map();
       // A feed JSON parser gives each array occurrence its own object.
       for(const e of allEvents){
         const base=JSON.stringify(uiBase(e)),n=counts.get(base)||0;
-        counts.set(base,n+1);eventKeys.set(e,JSON.stringify([base,n]));
+        const key=JSON.stringify([base,n]);counts.set(base,n+1);eventKeys.set(e,key);eventsByUIKey.set(key,e);
       }
     }
 
     function eventById(id){
-      return allEvents.find((e,i)=>String(eventUIKey(e,i))===String(id||""));
+      return eventsByUIKey.get(String(id||""));
     }
 
     function icsEscape(v){return feedText(v).replace(/\\/g,"\\\\").replace(/\r\n|\r|\n/g,"\\n").replace(/,/g,"\\,").replace(/;/g,"\\;");}
@@ -3252,7 +3255,7 @@
       const uid=encodeURIComponent(feedText(e.id)||eventUIKey(e))+"@publicsentimentdash.com";
       const start=d?"DTSTART:"+icsStamp(d):"DTSTART;VALUE=DATE:"+day.replace(/-/g,"");
       const end=d?"DTEND:"+icsStamp(new Date(d.getTime()+60*60*1000)):"DTEND;VALUE=DATE:"+shiftCalendarDay(day,1).replace(/-/g,"");
-      return ["BEGIN:VEVENT","UID:"+uid,"DTSTAMP:"+icsStamp(new Date()),start,end,"SUMMARY:"+icsEscape(e.event),"DESCRIPTION:"+icsEscape(feedText(e.country)+" | Actual: "+feedText(e.actual)+" | Forecast: "+feedText(e.forecast)+" | Previous: "+feedText(e.previous)),"END:VEVENT"].join("\r\n");
+      return ["BEGIN:VEVENT","UID:"+uid,"DTSTAMP:"+icsStamp(new Date()),start,end,"SUMMARY:"+icsEscape(e.event),"DESCRIPTION:"+icsEscape(feedText(e.country)+" | Release Final: "+feedText(e.actual)+" | API Forecast: "+feedText(CalendarData.apiForecast(e))+" | AI Prediction: "+feedText(CalendarData.aiPrediction(e))+" | Previous: "+feedText(e.previous)+" | Revised Actual: "+feedText(CalendarData.revisedActual(e))),"END:VEVENT"].join("\r\n");
     }
     function downloadICS(e){
       const event=eventICS(e);
@@ -3485,15 +3488,11 @@
       setTimeout(()=>URL.revokeObjectURL(url),1000);
     }
 
-    // Export every visible source record, without display rounding, guessed
-    // categories, fallback values or generated IDs. Retain the original JSON for
-    // lossless comparisons and keep the existing leading CSV columns.
+    // Export the agreed economic fields, technical identity and original
+    // source JSON for lossless diagnostics. Do not guess missing values.
     function calendarCsvRows(rows){
-      const lines=[["Time","Country","Impact","Event","PSDID","12M History","Previous","Forecast","Actual","Revised","Classification","Relevant Assets","Event ID","Official Event ID","Series ID","Release Key","Country Code","Unit","Reference","Time Mode","Native Day","Feed Date","Scheduled At","Received At","Source","Provider","Native Status","Native Review","Actual Provenance","Previous Provenance","Release Verification Status","PSD Forecast","AI Forecast","TE Forecast","Assets","Frequency","Raw Feed Record"]];
-      for(const e of rows)lines.push([
-        rawScheduledTime(e),e.country,e.importance,e.event,e.psdid,"",e.previous,e.forecast,e.actual,e.revised,e.category,suppliedAssets(e),
-        e.id,e.official_event_id,e.series_id,e.release_key,e.country_code,e.unit,e.reference,e.time_mode,e.native_day,e.date,e.scheduled_at,e.received_at,e.source,e.provider,e.native_status,e.native_review,e.actual_provenance,e.previous_provenance,e.release_verification_status,e.psd_forecast,e.ai_forecast,e.te_forecast,e.assets,e.frequency,JSON.stringify(e)
-      ].map(feedText));
+      const lines=[["PSDID","Name","Country","Unit","Frequency","Importance","Category","Release Date","Scheduled Release Time","Actual Received Time","Reference Period","Previous","API Forecast","AI Prediction","Release Final","Revised Actual","Event ID","Release Status","Raw Feed Record"]];
+      for(const e of rows)lines.push([e.psdid,e.event,e.country,e.unit,e.frequency,e.importance,e.category,e.native_day??e.day??eventDayKey(e),rawScheduledTime(e),e.received_at,e.reference,e.previous,CalendarData.apiForecast(e),CalendarData.aiPrediction(e),e.actual,CalendarData.revisedActual(e),e.event_id??e.id,e.status,JSON.stringify(CalendarData.rawRecord(e))].map(feedText));
       return lines;
     }
     function exportVisibleCSV(){
