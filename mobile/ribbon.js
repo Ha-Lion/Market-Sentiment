@@ -278,8 +278,7 @@ setTimeout(psdRemoveMobileLearningBanner, 1500);
   const hiddenMobilePages = new Set([
     "market-pulse.html",
     "market-intelligence.html",
-    "dashboard.html",
-    "sentiment-history.html"
+    "dashboard.html"
   ]);
 
   function pageNameFromHref(href){
