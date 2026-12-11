@@ -505,6 +505,7 @@
     .ec-settings-panel{display:none;padding:16px;border-bottom:1px solid var(--ec-border);background:var(--ec-card);}
     .ec-settings-panel.open{display:block;}
     .ec-mobile-settings-tools{display:none;}
+    #mobile-search-toggle{display:none;}
     @media screen and (max-width:768px){
       .ec-toolbar #export-csv,.ec-toolbar #export-ics,
       .ec-toolbar #share-view,.ec-toolbar .ec-tz-strip{display:none!important;}
@@ -786,6 +787,22 @@
   .ec-page .ec-table-wrap{flex:1 1 auto;min-height:0!important;height:auto!important;max-height:none!important;overflow-y:auto!important;overflow-x:auto!important;overscroll-behavior:contain;scrollbar-gutter:stable;}
   .ec-page .ec-table thead th{position:sticky;top:0;z-index:4;}
   .ec-page .ec-past-row,.ec-page .ec-past-row:hover{opacity:1!important;}
+  @media screen and (max-width:768px){
+    #mobile-search-toggle{display:inline-flex;align-items:center;justify-content:center;min-height:30px;}
+    .ec-shell:not(.ec-search-open)>.ec-filters,
+    .ec-shell:not(.ec-search-open)>.ec-search-dates-note{display:none!important;}
+    .ec-page{overflow-y:auto;}
+    .ec-shell{flex:1 0 auto;}
+    .ec-page .ec-table-wrap{
+      flex:1 1 160px;height:0!important;min-height:160px!important;
+      min-width:0;max-width:100%;
+      overflow-x:scroll!important;overflow-y:auto!important;
+      touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;
+      scrollbar-width:auto;scrollbar-color:#8295a8 transparent;
+    }
+    .ec-page .ec-table-wrap::-webkit-scrollbar{width:7px;height:7px;}
+    .ec-page .ec-table-wrap::-webkit-scrollbar-thumb{background:#8295a8;border-radius:5px;}
+  }
 </style>
 
 <!-- Compact Economic Calendar layout: visual-only update, 2026-10-18 -->
@@ -812,6 +829,7 @@
   .ec-page .ec-summary .ec-stat small{font-size:8px;line-height:1.1;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   /* Fit all compact columns to their content; only Event and 12M History grow. */
   .ec-page .ec-table{table-layout:auto;min-width:0;width:100%;}
+  @media screen and (max-width:768px){.ec-page .ec-table{min-width:1180px;}}
   .ec-page .ec-table col:not(.ec-col-event):not(.ec-col-history){width:1%;}
   .ec-page .ec-table col.ec-col-event{width:55%;}
   .ec-page .ec-table col.ec-col-history{width:45%;}
@@ -927,6 +945,7 @@
         <button id="settings-save-top" class="ec-tab active" type="button" style="display:none">Save</button>
         <button id="settings-close-top" class="ec-settings-button" type="button" style="display:none">Close</button>
         <button id="settings-toggle" class="ec-settings-button" type="button" aria-expanded="false">Settings</button>
+        <button id="mobile-search-toggle" class="ec-settings-button" type="button" aria-expanded="false" aria-controls="calendar-search-filters" aria-label="Open search">Search</button>
         <button id="share-view" class="ec-tool-btn" type="button" title="Copy a shareable link to this calendar view">Share</button>
       </div>
 
@@ -1044,7 +1063,7 @@
         </fieldset>
       </div>
 
-      <div class="ec-filters" aria-label="Combined dates and economic event search">
+      <div id="calendar-search-filters" class="ec-filters" aria-label="Combined dates and economic event search">
         <div class="ec-date-picker ec-filter-dates">
           <input id="custom-from" type="date" aria-label="Search start date" required>
           <span>to</span>
@@ -2965,6 +2984,15 @@
       x.addEventListener("input",onCombinedFilterEdit);
     });
 
+
+    const mobileSearchToggle=document.getElementById("mobile-search-toggle");
+    const mobileSearchShell=mobileSearchToggle.closest(".ec-shell");
+    mobileSearchToggle.addEventListener("click",()=>{
+      const open=mobileSearchShell.classList.toggle("ec-search-open");
+      mobileSearchToggle.textContent=open?"×":"Search";
+      mobileSearchToggle.setAttribute("aria-expanded",String(open));
+      mobileSearchToggle.setAttribute("aria-label",open?"Close search":"Open search");
+    });
 
     // Relocate the original controls on mobile; preserve their IDs, listeners and state.
     const calendarMobileLayout=window.matchMedia("(max-width:768px)");
