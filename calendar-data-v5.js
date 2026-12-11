@@ -27,5 +27,32 @@
   }
   return r;
  }
- root.PSDCalendarData=Object.freeze({FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,revisedActual,apiForecast,sameRows,rawRecord});
+ // Optional, explicitly negotiated transport optimization. No use of publication_hash
+ // alone: the server token must cover the requested view, coverage, metadata and forecasts.
+ function conditionalVersion(data){
+  const c=data?.conditional_refresh;
+  return data?.complete===true&&data?.partial!==true&&!data?.provider_error&&c?.supported===true&&typeof c.version==="string"&&c.version.length>0&&c.version.length<=256?c.version:null;
+ }
+ function acceptUnchanged(data,previous,viewKey,sentVersion){
+  if(data?.not_modified!==true)return null;
+  if(!sentVersion||!previous?.complete||previous.key!==viewKey||previous.conditionalVersion!==sentVersion||conditionalVersion(data)!==sentVersion||own(data,"events"))throw Error("Invalid conditional Calendar response");
+  return {...data,events:previous.rows};
+ }
+ function boundedStore(storage,prefix,key,serialized,budget,maxEntries){
+  if(typeof serialized!=="string"||serialized.length>budget)return false;
+  const full=prefix+key;
+  const existing=[];
+  for(let i=0;i<storage.length;i++){
+   const k=storage.key(i);if(k&&k.startsWith(prefix)&&k!==full&&k!==prefix+"index"){const v=storage.getItem(k)||"";let at=0;try{const p=JSON.parse(v);at=Number(p.receivedAt??p.saved_at)||0;}catch(_err){}existing.push({key:k,size:v.length,at});}
+  }
+  existing.sort((a,b)=>a.at-b.at);
+  let total=serialized.length+existing.reduce((n,x)=>n+x.size,0);
+  while(existing.length&&(existing.length>=maxEntries||total>budget)){const x=existing.shift();storage.removeItem(x.key);total-=x.size;}
+  for(;;){try{storage.setItem(full,serialized);return true;}catch(err){if(!existing.length||!(err?.name==="QuotaExceededError"||err?.name==="NS_ERROR_DOM_QUOTA_REACHED"||err?.code===22||err?.code===1014))throw err;storage.removeItem(existing.shift().key);}}
+ }
+ function rememberHistory(cache,key,result,savedAt,ttl,maxEntries=128){
+  cache.delete(key);cache.set(key,{result,savedAt,ttl});while(cache.size>maxEntries)cache.delete(cache.keys().next().value);
+ }
+ function historyTTL(result){return result?.mode==="api-error"?30000:(result?.history?.length??0)<2?60000:300000;}
+ root.PSDCalendarData=Object.freeze({conditionalVersion,acceptUnchanged,boundedStore,rememberHistory,historyTTL,FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,revisedActual,apiForecast,sameRows,rawRecord});
 })(typeof window!=="undefined"?window:globalThis);

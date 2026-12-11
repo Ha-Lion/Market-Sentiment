@@ -34,6 +34,7 @@
   function isRebuildableCache(key) {
     return /^psd-economic-history-v\d+:/.test(key) ||
       key === "psd-economic-calendar-current-week-v2-uk-values" ||
+      /^psd-economic-calendar-snapshot-v(?:1|5):/.test(key) ||
       key === "psd-news-archive-public-meta-v2";
   }
 

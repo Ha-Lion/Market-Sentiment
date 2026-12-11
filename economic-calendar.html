@@ -794,23 +794,13 @@
   .ec-page .ec-summary .ec-stat span{font-size:8px;line-height:1.1;letter-spacing:.04em;}
   .ec-page .ec-summary .ec-stat strong{font-size:12px;line-height:1.15;margin-top:1px;}
   .ec-page .ec-summary .ec-stat small{font-size:8px;line-height:1.1;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  /* Compact public calendar: reserve narrow value columns; event names absorb remaining space. */
-  .ec-page .ec-table{table-layout:fixed;min-width:1500px;width:100%;}
-  .ec-page .ec-table col.ec-col-time{width:60px;}
-  .ec-page .ec-table col.ec-col-frequency{width:82px;}
-  .ec-page .ec-table col.ec-col-country{width:62px;}
-  .ec-page .ec-table col.ec-col-category{width:108px;}
-  .ec-page .ec-table col.ec-col-impact{width:64px;}
-  .ec-page .ec-table col.ec-col-event{width:210px;}
-  .ec-page .ec-table col.ec-col-history{width:165px;}
-  .ec-page .ec-table col.ec-col-unit{width:72px;}
-  .ec-page .ec-table col.ec-col-previous{width:82px;}
-  .ec-page .ec-table col.ec-col-api-forecast{width:88px;}
-  .ec-page .ec-table col.ec-col-ai-forecast{width:88px;}
-  .ec-page .ec-table col.ec-col-actual{width:78px;}
-  .ec-page .ec-table col.ec-col-revised{width:78px;}
-  .ec-page .ec-table col.ec-col-assets{width:108px;}
-  .ec-page .ec-table col.ec-col-actions{width:146px;}
+  /* Fit all compact columns to their content; only Event and 12M History grow. */
+  .ec-page .ec-table{table-layout:auto;min-width:0;width:100%;}
+  .ec-page .ec-table col:not(.ec-col-event):not(.ec-col-history){width:1%;}
+  .ec-page .ec-table col.ec-col-event{width:55%;}
+  .ec-page .ec-table col.ec-col-history{width:45%;}
+  .ec-page .ec-table th.ec-event-heading,.ec-page .ec-table td.ec-event{min-width:180px;}
+  .ec-page .ec-table th:nth-child(7),.ec-page .ec-table td.ec-history-cell{min-width:140px;}
   /* Wrap multiword headers and keep numeric values readable in compact cells. */
   .ec-page .ec-table thead th{width:auto;white-space:normal;line-height:1.25;letter-spacing:.02em;}
   .ec-page .ec-table th.ec-heading-compact{padding-left:4px!important;padding-right:4px!important;}
@@ -844,7 +834,12 @@
   .ec-page .ec-table tbody tr:not(.ec-day-row)>td:not(.ec-event){padding-left:5px!important;padding-right:5px!important;}
   .ec-page .ec-table td.ec-assets-cell{overflow-wrap:anywhere;}
   .ec-page .ec-table td.ec-assets-cell .ec-chip{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;}
-  .ec-page .ec-table td.ec-meta-cell,.ec-page .ec-table td.value{overflow-wrap:anywhere;}
+  .ec-page .ec-table td.ec-meta-cell,.ec-page .ec-table td.value{overflow-wrap:normal;}
+  .ec-page .ec-table tbody tr:not(.ec-day-row)>td:not(.ec-event):not(.ec-history-cell):not(.ec-assets-cell):not(:nth-child(4)){white-space:nowrap!important;}
+  .ec-page .ec-table td:nth-child(4){white-space:normal!important;overflow-wrap:normal;}
+  .ec-page .ec-table td.ec-event .ec-event-link{max-width:100%;overflow-wrap:anywhere;}
+  .ec-page .ec-table td.ec-history-cell .ec-spark{min-width:0;max-width:100%;}
+  .ec-page .ec-table td.ec-assets-cell .ec-chip{overflow-wrap:normal;}
   /* Light dotted vertical column dividers; skip full-width date separators. */
   .ec-page .ec-table thead th:not(:last-child),
   .ec-page .ec-table tbody tr:not(.ec-day-row) > td:not(:last-child){border-right:1px dotted #d2d7df;}
@@ -1157,8 +1152,8 @@
 
   <script src="glossary.js?v=1" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script src="supabase-client.js?v=20261125-contabo3" defer></script>
-  <script src="calendar-data-v5.js?v=1"></script>
+  <script src="supabase-client.js?v=20261211-calendar-cache" defer></script>
+  <script src="calendar-data-v5.js?v=2"></script>
 
   <script>
   (() => {
@@ -1579,6 +1574,9 @@
     const CACHE_FALLBACK_MS = 24 * 60 * 60 * 1000;
     const calendarSnapshots = new Map();
     const calendarCacheKey = "psd-economic-calendar-snapshot-v5:";
+    const calendarDiskWrites=new Map();
+    const CALENDAR_DISK_BUDGET=1500000;
+    const CALENDAR_DISK_REFRESH_MS=60000;
     function calendarView(){
       const range=getRange(currentRange);
       const countries=[...new Set(settings.countries.map(c=>String(c).toUpperCase()==="UK"?"GB":String(c).toUpperCase()))].sort();
@@ -1593,6 +1591,8 @@
        a small concurrency limit so the page does not flood the network. */
     let sparklineHydrationTimer = null;
     let sparklineObserver = null;
+    const observedHistoryHosts=new Set();
+    const visibleHistoryHosts=new Set();
     let sparklineActive = 0;
     const SPARKLINE_CONCURRENCY = 2;
     const sparklineQueue = [];
@@ -1940,12 +1940,14 @@
         if(row){
           const previous=calendarRowSnapshots.get(row);
           if(!previous||previous.length!==snapshot.length){
+            row.querySelectorAll("canvas").forEach(canvas=>sparklineResizeObserver?.unobserve(canvas));
             row.replaceChildren(...[...incoming.cells].map(cell=>cell.cloneNode(true)));
             needsSparklineHydration=true;
           }else{
             for(let i=0;i<snapshot.length;i++){
               if(snapshot[i]===previous[i])continue;
               const nextCell=incoming.cells[i].cloneNode(true);
+              row.cells[i].querySelectorAll("canvas").forEach(canvas=>sparklineResizeObserver?.unobserve(canvas));
               row.replaceChild(nextCell,row.cells[i]);
               if(nextCell.querySelector("[data-spark-event]"))needsSparklineHydration=true;
             }
@@ -1966,6 +1968,7 @@
       while(cursor){
         const obsolete=cursor;
         cursor=cursor.nextElementSibling;
+        obsolete.querySelectorAll("canvas").forEach(canvas=>sparklineResizeObserver?.unobserve(canvas));
         obsolete.remove();
       }
       return needsSparklineHydration;
@@ -1985,6 +1988,7 @@
       if(!rows.length){
         lastCalendarTableMarkup=null;
         const message=allEvents.length?"No events match your current settings and filters.":activeSnapshot?.complete?"No scheduled events in this range.":"Checking for calendar updates…";
+        body.querySelectorAll("canvas").forEach(canvas=>sparklineResizeObserver?.unobserve(canvas));
         body.innerHTML='<tr><td colspan="15" class="ec-empty">'+esc(message)+'</td></tr>';
         updateCountdown();
         return;
@@ -2095,7 +2099,7 @@
       const request=historyRequest(e);
       if(!request)return {history:[],mode:"unavailable",error:"No source history identifier supplied"};
       const key=historyKey(e),memory=historyCache.get(key);
-      if(memory&&Date.now()-memory.savedAt<memory.ttl)return memory.result;
+      if(memory&&Date.now()-memory.savedAt<memory.ttl){historyCache.delete(key);historyCache.set(key,memory);return memory.result;}
       if(memory)historyCache.delete(key);
       const storageKey=HISTORY_CACHE_PREFIX+key;
       try{
@@ -2103,7 +2107,7 @@
         if(cached?.saved_at&&Array.isArray(cached.result?.history)&&cached.result.history.length&&Date.now()-cached.saved_at<(cached.result.history.length<2?HISTORY_CACHE_SPARSE_MS:HISTORY_CACHE_FRESH_MS)){
           const result=validateHistoryResponse(cached.result,request);
           if(result.history.length){
-            historyCache.set(key,{result,savedAt:cached.saved_at,ttl:result.history.length<2?HISTORY_CACHE_SPARSE_MS:HISTORY_CACHE_FRESH_MS});
+            CalendarData.rememberHistory(historyCache,key,result,cached.saved_at,CalendarData.historyTTL(result));
             return result;
           }
         }
@@ -2116,11 +2120,11 @@
         result=res.ok?validateHistoryResponse(await res.json(),request):{history:[],mode:"api-error",error:"History service returned HTTP "+res.status};
       }catch(err){result={history:[],mode:"api-error",error:historyController.signal.aborted?"History request timed out":"Unable to reach the history service"};console.warn("Event history unavailable",err);}
       finally{clearTimeout(historyTimer);}
+      const savedAt=Date.now();
+      CalendarData.rememberHistory(historyCache,key,result,savedAt,CalendarData.historyTTL(result));
       if(result.history.length){
-        historyCache.set(key,{result,savedAt:Date.now(),ttl:result.history.length<2?HISTORY_CACHE_SPARSE_MS:HISTORY_CACHE_FRESH_MS});
-        try{localStorage.setItem(storageKey,JSON.stringify({saved_at:Date.now(),result}));}catch(_err){}
-      }else{
-        historyCache.delete(key);
+        try{CalendarData.boundedStore(localStorage,HISTORY_CACHE_PREFIX,key,JSON.stringify({saved_at:savedAt,result}),1000000,128);}catch(_err){}
+      }else if(result.mode!=="api-error"){
         try{localStorage.removeItem(storageKey);}catch(_err){}
       }
       return result;
@@ -2183,7 +2187,7 @@
       ?new ResizeObserver(entries=>{
         for(const entry of entries){
           const canvas=entry.target;
-          if(!canvas.isConnected)continue;
+          if(!canvas.isConnected){sparklineResizeObserver?.unobserve(canvas);continue;}
           const values=sparklineValues.get(canvas);
           if(values)paintSparkline(canvas,values);
         }
@@ -2279,7 +2283,9 @@
           continue;
         }
 
+        let retryAfter=30000;
         fetchEventHistory(e).then(result=>{
+          retryAfter=CalendarData.historyTTL(result);
           if(!host.isConnected) return;
           const history=result?.history||[];
           if(history.length){
@@ -2297,6 +2303,7 @@
           host.dataset.historyLoading="0";
           host.dataset.historyQueued="0";
           host.dataset.historyFetchedAt=String(Date.now());
+          host.dataset.historyRetryAfter=String(retryAfter);
           sparklineActive=Math.max(0,sparklineActive-1);
           pumpSparklineQueue();
         });
@@ -2305,39 +2312,27 @@
 
     function queueSparklineHost(host){
       if(!host || !host.isConnected) return;
-      if(host.dataset.historyLoading==="1" || host.dataset.historyQueued==="1" || Date.now()-Number(host.dataset.historyFetchedAt||0)<HISTORY_CACHE_FRESH_MS) return;
+      if(host.dataset.historyLoading==="1" || host.dataset.historyQueued==="1" || Date.now()-Number(host.dataset.historyFetchedAt||0)<Number(host.dataset.historyRetryAfter||HISTORY_CACHE_FRESH_MS)) return;
       host.dataset.historyQueued="1";
       sparklineQueue.push(host);
       pumpSparklineQueue();
     }
 
     function hydrateVisibleSparklines(){
-      const hosts=[...document.querySelectorAll("[data-spark-event]")];
-      if(!hosts.length) return;
-
-      if(sparklineObserver){
-        try{sparklineObserver.disconnect();}catch(_err){}
-        sparklineObserver=null;
-      }
-
+      const hosts=new Set(document.querySelectorAll("[data-spark-event]"));
+      for(const host of observedHistoryHosts){if(!hosts.has(host)){sparklineObserver?.unobserve(host);observedHistoryHosts.delete(host);visibleHistoryHosts.delete(host);}}
       if("IntersectionObserver" in window){
-        sparklineObserver=new IntersectionObserver(entries=>{
-          entries.forEach(entry=>{
-            if(!entry.isIntersecting) return;
-            sparklineObserver.unobserve(entry.target);
-            queueSparklineHost(entry.target);
-          });
-        },{
-          /* Only begin when the row is near the viewport.
-             This prevents a full-week request storm on first paint. */
-          rootMargin:"80px 0px",
-          threshold:0.01
-        });
-
-        hosts.forEach(host=>sparklineObserver.observe(host));
+        if(!sparklineObserver)sparklineObserver=new IntersectionObserver(entries=>{
+          for(const entry of entries){
+            if(!entry.target.isConnected||!observedHistoryHosts.has(entry.target))continue;
+            if(entry.isIntersecting){visibleHistoryHosts.add(entry.target);queueSparklineHost(entry.target);}
+            else visibleHistoryHosts.delete(entry.target);
+          }
+        },{rootMargin:"80px 0px",threshold:0.01});
+        for(const host of hosts){if(!observedHistoryHosts.has(host)){observedHistoryHosts.add(host);sparklineObserver.observe(host);}}
+        for(const host of visibleHistoryHosts)queueSparklineHost(host);
       }else{
-        /* Fallback: only queue the first few visible-history cells. */
-        hosts.slice(0,6).forEach(queueSparklineHost);
+        [...hosts].slice(0,6).forEach(queueSparklineHost);
       }
     }
 
@@ -2576,7 +2571,7 @@
       ].map(([label,v])=>'<div class="ec-kpi"><span>'+esc(label)+'</span><strong>'+formatValue(v)+'</strong></div>').join("");
       document.getElementById("event-modal-context").innerHTML="<strong>"+esc(displayFeedText(e.country))+"</strong><br>"+formatValue(e.event_context)+(feedText(e.reference)!==""?"<br>Reference period: "+formatValue(e.reference):"");
       const details=[["PSDID",e.psdid],["Reference",e.reference],["Release date",e.native_day??e.day],["Currency",e.currency],["Unit",e.unit],["Scheduled time",rawScheduledTime(e)],["Actual received time",e.received_at],["Release status",e.status],["Source URL",e.source_url]];
-      document.getElementById("event-modal-source").innerHTML=details.filter(x=>feedText(x[1])!=="").map(([k,v])=>esc(k)+": "+formatValue(v)).join("<br>")+'<br><a href="data-sources.html">Data Sources &amp; Licensing</a>';
+      document.getElementById("event-modal-source").innerHTML=details.filter(x=>feedText(x[1])!=="").map(([k,v])=>esc(k)+": "+formatValue(v)).join("<br>")+'<br><a href="how-it-works.html">How it works</a>';
     }
 
     let eventDetailSequence=0;
@@ -2658,7 +2653,7 @@
       return {start:shift(range.start,-1),end:shift(range.end,1)};
     }
 
-    async function fetchFeedRange(range,countries,signal,timeoutMs=FEED_REQUEST_TIMEOUT_MS){
+    async function fetchFeedRange(range,countries,signal,timeoutMs=FEED_REQUEST_TIMEOUT_MS,conditional=null){
       const requestRange=feedDateWindow(range);
       // Bound every fetch, including JSON reading; distinguish a timed-out request
       // from a user/view change so retries are not accidentally suppressed.
@@ -2676,7 +2671,8 @@
           body:JSON.stringify({
             start:requestRange.start,
             end:requestRange.end,
-            countries:[...countries]
+            countries:[...countries],
+            ...(conditional?.version?{if_version:conditional.version}:{})
           }),
           signal:controller.signal,
           cache:"no-store"
@@ -2684,6 +2680,8 @@
         let data;
         try{data=await res.json();}catch(err){if(controller.signal.aborted)throw err;throw new Error(`Calendar feed returned invalid JSON (HTTP ${res.status})`);}
         if(!res.ok)throw new Error(`Calendar feed HTTP ${res.status}: ${feedText(data?.error)||"request failed"}`);
+        const unchanged=CalendarData.acceptUnchanged(data,conditional?.snapshot,conditional?.viewKey,conditional?.version);
+        if(unchanged)return unchanged;
         if(!Array.isArray(data?.events)||!data.events.every(e=>e&&typeof e==="object"&&!Array.isArray(e)))throw new Error("Calendar feed returned an invalid response");
         console.debug("[Calendar response]",{elapsed_ms:Date.now()-startedAt,http_status:res.status,range:requestRange,complete:data.complete,partial:data.partial,event_count:data.events.length});
         return CalendarData.normalizeEnvelope(data);
@@ -2712,16 +2710,13 @@
     }
     function rememberCalendarSnapshot(snapshot,view){
       if(!snapshot.complete||!snapshot.rows.length)return;
-      calendarSnapshots.delete(view.key);
-      calendarSnapshots.set(view.key,snapshot);
-      while(calendarSnapshots.size>4)calendarSnapshots.delete(calendarSnapshots.keys().next().value);
+      const prior=calendarSnapshots.get(view.key);
+      calendarSnapshots.delete(view.key);calendarSnapshots.set(view.key,snapshot);
+      while(calendarSnapshots.size>4){const oldest=calendarSnapshots.keys().next().value;calendarSnapshots.delete(oldest);calendarDiskWrites.delete(oldest);}
+      const last=calendarDiskWrites.get(view.key);
+      if(prior?.rows===snapshot.rows&&Number.isFinite(last)&&snapshot.receivedAt-last<CALENDAR_DISK_REFRESH_MS)return;
       try{
-        const indexKey=calendarCacheKey+"index";
-        const index=JSON.parse(localStorage.getItem(indexKey)||"[]").filter(k=>k!==view.key);
-        index.push(view.key);
-        while(index.length>4)localStorage.removeItem(calendarCacheKey+index.shift());
-        localStorage.setItem(calendarCacheKey+view.key,JSON.stringify(snapshot));
-        localStorage.setItem(indexKey,JSON.stringify(index));
+        if(CalendarData.boundedStore(localStorage,calendarCacheKey,view.key,JSON.stringify(snapshot),CALENDAR_DISK_BUDGET,4))calendarDiskWrites.set(view.key,snapshot.receivedAt);
       }catch(_err){}
     }
     function restoreCalendarSnapshot(view){
@@ -2739,7 +2734,7 @@
     }
     function commitCalendarSnapshot(snapshot){
       const old=activeSnapshot,oldRows=allEvents;
-      const crossedRelease=Boolean(old&&snapshot&&oldRows.some(e=>{const t=eventScheduledDate(e)?.getTime();return Number.isFinite(t)&&t>old.receivedAt&&t<=snapshot.receivedAt;}));
+      const crossedRelease=Boolean(old&&snapshot&&(dateKeyInTimezone(new Date(old.receivedAt),settings.timezone)!==dateKeyInTimezone(new Date(snapshot.receivedAt),settings.timezone)||oldRows.some(e=>{const t=eventScheduledDate(e)?.getTime();return Number.isFinite(t)&&t>old.receivedAt&&t<=snapshot.receivedAt;})));
       const unchanged=Boolean(old&&snapshot&&old.key===snapshot.key&&old.complete===snapshot.complete&&!crossedRelease&&CalendarData.sameRows(oldRows,snapshot.rows));
       if(unchanged)snapshot.rows=oldRows;
       activeSnapshot=snapshot;allEvents=snapshot?.rows||[];
@@ -2755,7 +2750,7 @@
       if(calendarStopped||document.hidden||navigator.onLine===false)return;
       const r=getRange(currentRange),today=getRange("today").start;
       const interval=r.start<=today&&today<=r.end?AUTO_REFRESH_MS:QUIET_RANGE_REFRESH_MS;
-      const delay=refreshFailures?Math.min(15000,AUTO_REFRESH_MS*Math.pow(2,Math.min(refreshFailures-1,2))):interval;
+      const delay=refreshFailures?Math.min(120000,interval*Math.pow(2,Math.min(refreshFailures,3))):interval;
       refreshTimer=setTimeout(()=>{refreshTimer=null;loadFeed(false,true).catch(err=>console.error("[Calendar poll]",err));},delay);
     }
     function isCalendarRequestCurrent(request){
@@ -2765,7 +2760,9 @@
       const view=request.view;
       let phase="transport";
       try{
-        const data=await fetchFeedRange(view.range,view.countries,request.controller.signal);
+        const prior=activeSnapshot?.key===view.key&&activeSnapshot.complete?activeSnapshot:null;
+        const conditional=prior?.conditionalVersion?{version:prior.conditionalVersion,snapshot:prior,viewKey:view.key}:null;
+        const data=await fetchFeedRange(view.range,view.countries,request.controller.signal,FEED_REQUEST_TIMEOUT_MS,conditional);
         if(!isCalendarRequestCurrent(request))return;
         phase="snapshot";
         const rows=filterEventsToDateRange(data.events,view.range);
@@ -2776,7 +2773,7 @@
           console.warn("[Calendar snapshot rejected]",{reason:decision,request:request.sequence,range:view.range,raw:data.events.length,inRange:rows.length,previous:allEvents.length,complete:data.complete,partial:data.partial,providerError:data.provider_error});
           return;
         }
-        const snapshot={key:view.key,rows,complete:!calendarFeedPartial(data),receivedAt:Date.now()};
+        const snapshot={key:view.key,rows,complete:!calendarFeedPartial(data),receivedAt:Date.now(),conditionalVersion:CalendarData.conditionalVersion(data)};
         phase="render";
         commitCalendarSnapshot(snapshot);
         rememberCalendarSnapshot(snapshot,view);
@@ -2801,6 +2798,8 @@
       if(calendarStopped)return Promise.resolve();
       const view=calendarView();
       if(activeCalendarRequest?.view.key===view.key){if(!background)render();return activeCalendarRequest.promise;}
+      // A local/filter-only action must not start another full request immediately after a fresh poll.
+      if(!manual&&!background&&activeSnapshot?.key===view.key&&activeSnapshot.complete&&Date.now()-activeSnapshot.receivedAt<AUTO_REFRESH_MS){render();scheduleCalendarPoll();return Promise.resolve();}
       clearCalendarPoll();
       if(activeCalendarRequest){activeCalendarRequest.controller.abort();activeCalendarRequest=null;}
       if(activeViewKey!==view.key){
@@ -3627,7 +3626,7 @@
       clearInterval(zoneClockTimer);clearInterval(reminderButtonTimer);clearInterval(countdownTimer);
       if(sparklineHydrationTimer){clearTimeout(sparklineHydrationTimer);sparklineHydrationTimer=null;}
       if(sparklineObserver){sparklineObserver.disconnect();sparklineObserver=null;}
-      sparklineResizeObserver?.disconnect();sparklineQueue.length=0;
+      sparklineResizeObserver?.disconnect();sparklineQueue.length=0;observedHistoryHosts.clear();visibleHistoryHosts.clear();
     }
     window.addEventListener("pagehide",event=>{if(event.persisted)pauseCalendarPolling();else cleanupCalendarRuntime();});
     window.addEventListener("pageshow",event=>{if(event.persisted)resumeCalendarPolling();});
