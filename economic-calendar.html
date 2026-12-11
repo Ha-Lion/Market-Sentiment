@@ -871,7 +871,7 @@
         <div class="ec-heading-row">
           <h1>Economic Calendar</h1>
           <div class="ec-beta-notice" role="note" aria-label="Beta notice">
-            <strong>BETA:</strong> Economic data is being verified and coverage is expanding.
+            <strong>BETA:</strong> This Economic Calendar is under construction and will be ready soon.
           </div>
         </div>
         <p>Live economic releases, expectations and market-relevant events.</p>
@@ -1161,7 +1161,6 @@
 
     const CalendarData=window.PSDCalendarData;
     const FEED_URL=CalendarData.FEED_URL;
-    const DETAIL_HISTORY_URL = "https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-history";
     const REACTION_URL = "https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-reaction";
     const AUTO_REFRESH_MS = 5 * 1000;
     const QUIET_RANGE_REFRESH_MS = 30 * 1000; // Historical/future views need fewer background checks.
@@ -1553,7 +1552,7 @@
     // Reuse one in-flight request per indicator/history key across table rows and modals.
     const historyInFlight = new Map();
     const WEEK_CACHE_KEY = "psd-economic-calendar-current-week-v2-uk-values";
-    const HISTORY_CACHE_PREFIX = "psd-economic-history-v14:";
+    const HISTORY_CACHE_PREFIX = "psd-economic-history-v15:";
     const HISTORY_CACHE_FRESH_MS = 5 * 60 * 1000;
     const HISTORY_CACHE_SPARSE_MS = 60 * 1000;
     const SETTINGS_CACHE_KEY = "psd-economic-calendar-settings-v1";
@@ -2080,20 +2079,15 @@
       const n=Number(m[1].replace(/,/g,""));return Number.isFinite(n)?n:null;
     }
     function historyKey(e){
-      return e?.psdid?"psdid:"+feedText(e.psdid):
-        e?.official_indicator_id?"legacy-exact:"+feedText(e.official_indicator_id):"unidentified:"+eventUIKey(e);
+      return e?.psdid?"psdid:"+feedText(e.psdid):"unidentified:"+eventUIKey(e);
     }
     function historyRequest(e){
       if(e?.psdid)return {url:FEED_URL,body:{action:"psdid_history",psdid:e.psdid},psdid:e.psdid};
-      // Older rows require an explicitly supplied legacy ID, not a name alias.
-      if(e?.official_indicator_id)return {url:DETAIL_HISTORY_URL,body:{indicator_id:e.official_indicator_id},legacyId:e.official_indicator_id};
       return null;
     }
     function validateHistoryResponse(result,request){
       if(!result||!Array.isArray(result.history)||!result.history.every(r=>r&&typeof r==="object"&&!Array.isArray(r)))return {history:[],mode:"api-error",error:"Invalid history response"};
-      if(request.psdid&&(result.mode!=="psdid"||result.psdid!==request.psdid))return {history:[],mode:"api-error",error:"History PSDID was not confirmed by Contabo"};
-      if(!request.psdid&&(!["repository","archive","exact"].includes(result.history_kind)||(result.indicator_id??result.official_indicator_id)!==request.legacyId))
-        return {history:[],mode:"unavailable",error:"Contabo has not confirmed exact legacy history identity"};
+      if(!request.psdid||result.mode!=="psdid"||result.psdid!==request.psdid)return {history:[],mode:"api-error",error:"History PSDID was not confirmed by Contabo"};
       return result;
     }
     async function fetchEventHistoryUnshared(e){
