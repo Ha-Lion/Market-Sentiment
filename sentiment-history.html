@@ -1472,8 +1472,19 @@
     .xx-delta-flat{color:var(--hist-muted,#94a3b8);font-weight:700;}
     .xx-data-missing{color:var(--hist-muted,#94a3b8);}
 
-    @media(max-width:760px){
-      .xx-exact-table{min-width:720px;}
+    /* Mobile daily readings: date above all six regional values. */
+    @media screen and (max-width:768px){
+      .xx-exact-table-wrap{width:100%;max-width:100%;overflow-x:hidden;}
+      .xx-exact-table{display:block;width:100%;min-width:0;table-layout:auto;}
+      .xx-exact-table thead,.xx-exact-table tbody{display:block;width:100%;}
+      .xx-exact-table thead{position:sticky;top:0;z-index:3;}
+      .xx-exact-table tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:100%;}
+      .xx-exact-table th,.xx-exact-table td{min-width:0;padding:6px 2px;text-align:center;white-space:normal;overflow-wrap:anywhere;}
+      .xx-exact-table th{position:static;line-height:1.25;}
+      .xx-exact-table th:first-child,.xx-exact-table td:first-child{grid-column:1/-1;text-align:left;padding:6px 9px;font-weight:800;}
+      .xx-exact-table td[colspan]{grid-column:1/-1;}
+      .xx-exact-table thead .hist-info-btn{display:grid!important;margin:3px auto 0!important;}
+      .xx-exact-table thead th:first-child .hist-info-btn{display:inline-grid!important;margin:0 0 0 4px!important;}
     }
   </style>
 
@@ -1677,6 +1688,12 @@
     .xx-exact-history.xx-data-expanded .xx-exact-table-wrap{
       max-height:430px!important;
       overflow:auto!important;
+    }
+
+    @media screen and (max-width:768px){
+      .xx-exact-history:not(.xx-data-expanded) .xx-exact-table-wrap{max-height:none!important;overflow:hidden!important;}
+      .xx-exact-history:not(.xx-data-expanded) .xx-exact-table tbody tr:nth-child(n+4){display:none;}
+      .xx-exact-history.xx-data-expanded .xx-exact-table-wrap{max-height:430px!important;overflow-x:hidden!important;overflow-y:auto!important;}
     }
 
     /* Override the former open/closed labels: now Preview / Full. */
@@ -1935,45 +1952,6 @@
       .xx-history-modal-range{
         flex-basis:100%;
         margin-left:0;
-      }
-    }
-  </style>
-
-  <style id="psd-mobile-daily-history-scroll">
-    @media screen and (max-width:768px){
-      #xxExactHistory{
-        width:100%;
-        min-width:0;
-        max-width:100%;
-      }
-      #xxExactHistory:not(.xx-data-expanded) .xx-exact-table-wrap,
-      #xxExactHistory.xx-data-expanded .xx-exact-table-wrap{
-        width:100%;
-        max-width:100%;
-        overflow-x:scroll!important;
-        overflow-y:auto!important;
-        -webkit-overflow-scrolling:touch;
-        scrollbar-width:auto;
-        scrollbar-color:#8295a8 transparent;
-      }
-      #xxExactHistory .xx-exact-table{
-        width:100%;
-        min-width:720px;
-        table-layout:fixed;
-      }
-      #xxExactHistory .xx-exact-table-wrap::-webkit-scrollbar{
-        width:7px;
-        height:7px;
-      }
-      #xxExactHistory .xx-exact-table-wrap::-webkit-scrollbar-thumb{
-        background:#8295a8;
-        border-radius:6px;
-      }
-      #xxExactHistory .xx-exact-help::after{
-        content:"Swipe left or right to see all regions. Scroll down for more dates.";
-        display:block;
-        margin-top:6px;
-        font-weight:700;
       }
     }
   </style>
