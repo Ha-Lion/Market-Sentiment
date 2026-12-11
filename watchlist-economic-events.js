@@ -1,8 +1,10 @@
 (function(){
   "use strict";
 
-  const FEED_URL="https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed";
-  const MAJOR_COUNTRIES=["US","EU","GB","JP","CA","CN","AU","CH","NZ"];
+  const CalendarData=window.PSDCalendarData;
+  if(!CalendarData)throw Error("Calendar data module unavailable");
+  const FEED_URL=CalendarData.FEED_URL;
+  const MAJOR_COUNTRIES=["US","EU","GB","JP","CA","CN","AU","CH","NZ","DE","FR","IT","ES"];
 
   const grid=document.getElementById("watchlist-grid");
   const modal=document.getElementById("watchlist-modal");
@@ -11,7 +13,8 @@
 
   if(!grid||!modal||!modalTitle||!modalBody)return;
 
-  let weeklyFeedPromise=null;
+  let weeklyFeedPromise=null,weeklyCache=null,weeklyKey=null,modalSequence=0;
+  const WEEKLY_TTL=60000;
 
   function esc(v){
     return String(v??"").replace(/[&<>"']/g,c=>({
@@ -44,31 +47,27 @@
   }
 
   function impactName(e){
-    const n=Number(e?.importance||0);
-    return n>=3?"High":n===2?"Medium":"Low";
+    const v=String(e?.importance??"").trim().toLowerCase();
+    if(v==="3"||v==="high")return "High";
+    if(v==="2"||v==="medium")return "Medium";
+    if(v==="1"||v==="low")return "Low";
+    return "Not supplied";
   }
-
-  function impactClass(e){
-    const v=impactName(e);
-    return v==="High"?"high":v==="Medium"?"medium":"low";
-  }
-
-  function eventCategory(e){
-    const s=`${e?.category||""} ${e?.event||""}`.toLowerCase();
-
-    if(/cpi|pce|inflation|ppi|price index|consumer price|producer price/.test(s)) return "Inflation";
-    if(/employment|unemployment|payroll|job|jolts|claims|wage|earnings/.test(s)) return "Labor";
-    if(/interest rate|rate decision|fomc|fed|ecb|boe|boj|rba|rbnz|snb|monetary|speech/.test(s)) return "Central Bank";
-    if(/retail|consumer confidence|consumer sentiment/.test(s)) return "Consumer";
-    if(/gdp|pmi|industrial|manufacturing|services|production|orders|business|activity/.test(s)) return "Growth";
-    if(/oil|crude|gas|inventory|eia/.test(s)) return "Energy";
-    if(/housing|home|mortgage|building permit|construction/.test(s)) return "Housing";
-    if(/trade|export|import|current account/.test(s)) return "Trade";
-    return "Other";
-  }
+  function impactClass(e){const v=impactName(e);return ["High","Medium","Low"].includes(v)?v.toLowerCase():"";}
+  function eventCategory(e){return typeof e?.category==="string"?e.category.trim():"";}
+  // Profile categories are relevance configuration, not inferred classifications.
+  const categoryProfiles={
+    "Inflation":["Inflation & Prices"],"Labor":["Employment & Labor"],
+    "Central Bank":["Central Banks & Monetary Policy"],"Consumer":["Consumer Spending & Retail","Business & Consumer Surveys"],
+    "Growth":["Economic Growth & Production","Business & Consumer Surveys"],
+    "Energy":["Energy"],"Housing":["Real Estate & Housing"],"Trade":["International Trade"]
+  };
+  function categoryAllowed(category,profile){return !category||!profile.categories.length||profile.categories.some(k=>categoryProfiles[k]?.includes(category));}
+  function categoryWeight(category,profile){return category?Math.max(0,...Object.entries(profile.categoryWeights||{}).filter(([k])=>categoryProfiles[k]?.includes(category)).map(([,v])=>Number(v)||0)):0;}
 
   function eventTime(e){
-    const d=new Date(e?.date||"");
+    if(e?.time_mode==="date_only"||/^\d{4}-\d{2}-\d{2}$/.test(e?.date||""))return (e.native_day||e.day||e.date)+" · TBA";
+    const d=new Date(e?.scheduled_at||e?.date||"");
     if(Number.isNaN(d.getTime()))return "—";
     return new Intl.DateTimeFormat("en-US",{
       weekday:"short",
@@ -89,7 +88,7 @@
 
   function minImpactAllows(e,profile){
     const impact=impactName(e);
-    if(profile.minImpact==="medium" && impact==="Low")return false;
+    if(profile.minImpact==="medium" && !["High","Medium"].includes(impact))return false;
     if(profile.minImpact==="high" && impact!=="High")return false;
     return true;
   }
@@ -114,12 +113,6 @@
         "Central Bank":6,"Inflation":5,"Labor":4,"Growth":3,
         "Consumer":2,"Trade":2,"Housing":1,"Energy":1,"Other":1
       },
-      patterns:[
-        {re:/rate decision|fomc|fed|ecb|boe|boj|rba|rbnz|snb/i,bonus:36},
-        {re:/cpi|pce|inflation|ppi/i,bonus:28},
-        {re:/payroll|nfp|employment|jobless|unemployment/i,bonus:20},
-        {re:/gdp|pmi/i,bonus:15}
-      ],
       reason:`Events affecting ${a} or ${b}`
     });
 
@@ -140,14 +133,6 @@
         minImpact:"medium",
         maxEvents:4,
         categoryWeights:{"Central Bank":6,"Inflation":6,"Labor":3,"Growth":2},
-        patterns:[
-          {re:/fomc|federal reserve|fed|rate decision|interest rate/i,bonus:38},
-          {re:/cpi|pce|inflation|ppi/i,bonus:34},
-          {re:/nonfarm|nfp|payroll/i,bonus:22},
-          {re:/gdp/i,bonus:12},
-          {re:/ism|pmi/i,bonus:10},
-          {re:/jobless|claims/i,bonus:5}
-        ],
         reason:"Top U.S. liquidity, rate and inflation releases most relevant to crypto"
       };
     }
@@ -160,13 +145,6 @@
         minImpact:"medium",
         maxEvents:4,
         categoryWeights:{"Inflation":7,"Central Bank":6,"Labor":4,"Growth":1},
-        patterns:[
-          {re:/cpi|pce|inflation|ppi/i,bonus:42},
-          {re:/fomc|federal reserve|fed|rate decision|interest rate/i,bonus:38},
-          {re:/nonfarm|nfp|payroll|jobless|claims/i,bonus:24},
-          {re:/gdp/i,bonus:6},
-          {re:/ism|pmi/i,bonus:1}
-        ],
         reason:"Top U.S. inflation, rate and real-yield drivers most relevant to gold"
       };
     }
@@ -179,11 +157,6 @@
         minImpact:"medium",
         maxEvents:4,
         categoryWeights:{"Energy":8,"Growth":4,"Central Bank":2},
-        patterns:[
-          {re:/eia|inventory|inventories|crude|oil|gas/i,bonus:50},
-          {re:/gdp|ism|pmi|manufacturing/i,bonus:22},
-          {re:/fomc|fed|rate decision/i,bonus:8}
-        ],
         reason:"Energy inventories and demand-sensitive macro releases most relevant to this asset"
       };
     }
@@ -198,13 +171,6 @@
         categoryWeights:{
           "Central Bank":6,"Growth":5,"Labor":4,"Consumer":4,"Inflation":3,"Housing":2
         },
-        patterns:[
-          {re:/fomc|fed|rate decision|interest rate/i,bonus:36},
-          {re:/gdp|ism|pmi/i,bonus:26},
-          {re:/nonfarm|nfp|payroll/i,bonus:23},
-          {re:/consumer confidence|retail sales/i,bonus:20},
-          {re:/cpi|pce|inflation/i,bonus:18}
-        ],
         reason:"Highest-impact U.S. macro releases most relevant to this equity asset"
       };
     }
@@ -219,12 +185,6 @@
         "Central Bank":6,"Inflation":5,"Labor":4,"Growth":4,
         "Consumer":3,"Trade":2,"Housing":2,"Energy":1,"Other":1
       },
-      patterns:[
-        {re:/rate decision|central bank|fomc|ecb|boe|boj|rba|rbnz|snb/i,bonus:32},
-        {re:/cpi|inflation|ppi/i,bonus:25},
-        {re:/employment|payroll|unemployment|jobless/i,bonus:20},
-        {re:/gdp|pmi/i,bonus:18}
-      ],
       reason
     });
 
@@ -243,67 +203,41 @@
       minImpact:"high",
       maxEvents:4,
       categoryWeights:{"Central Bank":6,"Inflation":5,"Labor":4,"Growth":3},
-      patterns:[],
       reason:"Major high-impact macro releases most likely to affect this asset"
     };
   }
 
   function eventRelevanceScore(e,profile){
-    if(!minImpactAllows(e,profile)) return -1;
-
-    const country=normalizedCountry(e);
-    const category=eventCategory(e);
-    const text=`${e?.event||""} ${e?.category||""}`.toLowerCase();
-
-    if(profile.countries.length && !profile.countries.includes(country)) return -1;
-    if(profile.categories.length && !profile.categories.includes(category)) return -1;
-
-    let score=0;
-
-    const impact=impactName(e);
-    score += impact==="High" ? 30 : impact==="Medium" ? 18 : 7;
-
-    if(profile.countries.includes(country)) score += 20;
-
-    const categoryWeight=Number(profile.categoryWeights?.[category]||0);
-    score += categoryWeight*10;
-
-    for(const rule of profile.patterns||[]){
-      if(rule.re.test(text)) score += Number(rule.bonus||0);
-    }
-
-    return score;
+    if(!minImpactAllows(e,profile))return -1;
+    const country=normalizedCountry(e),category=eventCategory(e),impact=impactName(e);
+    if(profile.countries.length&&!profile.countries.includes(country))return -1;
+    if(!categoryAllowed(category,profile))return -1;
+    return (impact==="High"?30:impact==="Medium"?18:impact==="Low"?7:0)+(profile.countries.includes(country)?20:0)+categoryWeight(category,profile)*10;
   }
 
   async function getWeeklyFeed(){
-    if(weeklyFeedPromise)return weeklyFeedPromise;
-
-    weeklyFeedPromise=(async()=>{
-      const start=startOfWeek(new Date());
-      const end=addDays(start,6);
-
-      const res=await fetch(FEED_URL,{
-        method:"POST",
-        headers:{"content-type":"application/json"},
-        body:JSON.stringify({
-          start:ymd(start),
-          end:ymd(end),
-          countries:MAJOR_COUNTRIES
-        }),
-        cache:"no-store"
+    const start=startOfWeek(new Date()),end=addDays(start,6),key=ymd(start)+"/"+ymd(end);
+    if(weeklyCache?.key===key&&Date.now()-weeklyCache.at<WEEKLY_TTL)return weeklyCache.data;
+    if(weeklyFeedPromise&&weeklyKey===key)return weeklyFeedPromise;
+    weeklyKey=key;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+    const request=(async()=>{
+      const res=await fetch(FEED_URL,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({start:ymd(addDays(start,-1)),end:ymd(addDays(end,1)),countries:MAJOR_COUNTRIES}),cache:"no-store",signal:controller.signal});
+      if(!res.ok)throw Error("Economic calendar feed unavailable.");
+      const data=CalendarData.normalizeEnvelope(await res.json());
+      const events=data.events.filter(e=>{
+        const d=e.time_mode==="date_only"||/^\d{4}-\d{2}-\d{2}$/.test(e.date||"")?(e.native_day||e.day||e.date):(()=>{const t=new Date(e.scheduled_at||e.date||"");return Number.isFinite(t.getTime())?ymd(t):""})();
+        return d&&d>=ymd(start)&&d<=ymd(end);
       });
-
-      if(!res.ok)throw new Error("Economic calendar feed unavailable.");
-
-      const data=await res.json();
-      return (Array.isArray(data.events)?data.events:[])
-        .filter(e=>e&&e.date);
+      const result={events,partial:data.complete!==true||data.partial===true||Boolean(data.provider_error)};
+      if(!result.partial&&weeklyKey===key)weeklyCache={key,at:Date.now(),data:result};
+      return result;
     })();
-
-    return weeklyFeedPromise;
+    weeklyFeedPromise=request;
+    try{return await request;}finally{clearTimeout(timer);if(weeklyFeedPromise===request)weeklyFeedPromise=null;}
   }
 
-  function renderEvents(name,profile,events){
+  function renderEvents(name,profile,events,partial=false){
     modalBody.textContent="";
 
     const style=document.getElementById("watchlist-card-economic-style")||document.createElement("style");
@@ -314,7 +248,7 @@
         .watchlist-economic-list{display:grid;gap:7px}
         .watchlist-economic-row{
           display:grid;
-          grid-template-columns:155px 75px 90px minmax(240px,1fr) 115px 115px 115px 65px;
+          grid-template-columns:140px 70px 75px minmax(180px,1fr) repeat(4,minmax(85px,auto)) 55px;
           gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;
           padding:8px 9px;background:var(--card)
         }
@@ -341,7 +275,7 @@
 
     const note=document.createElement("div");
     note.className="watchlist-economic-note";
-    note.textContent=profile.reason+" · Ranked by relevance · Current week";
+    note.textContent=profile.reason+" · Ranked by supplied country, impact and category · Current week"+(events.some(x=>!eventCategory(x.event))?" · Unclassified releases ranked by country and impact only":"")+(partial?" · Partial feed":"");
     modalBody.appendChild(note);
 
     if(!events.length){
@@ -367,10 +301,11 @@
         <div><strong>${esc(countryName(country))}</strong><small>${esc(country)}</small></div>
         <div>
           <strong>${esc(e.event||e.category||"Economic event")}</strong>
-          <small>${esc(eventCategory(e))} · relevance ${esc(item.score)}</small>
+          <small>${esc(eventCategory(e)||"Category not supplied")} · relevance ${esc(item.score)}</small>
         </div>
-        <div class="watchlist-economic-number">Actual: ${esc(e.actual??"—")}</div>
-        <div class="watchlist-economic-number">Forecast: ${esc(e.forecast??e.te_forecast??"—")}</div>
+        <div class="watchlist-economic-number">Release Final: ${esc(e.actual??"—")}</div>
+        <div class="watchlist-economic-number">Other Forecasts: ${esc(CalendarData.apiForecast(e)??"—")}</div>
+        <div class="watchlist-economic-number">PSD AI Forecast: ${esc(CalendarData.aiPrediction(e)??"—")}</div>
         <div class="watchlist-economic-number">Previous: ${esc(e.previous??"—")}</div>
         <a class="watchlist-economic-link" href="economic-calendar.html?range=week&q=${q}">View</a>
       `;
@@ -387,14 +322,17 @@
     const symbol=symbolNode?symbolNode.textContent.trim():"";
     const profile=instrumentProfile(name,symbol);
 
-    modalTitle.textContent=name+" — Economic Calendar This Week";
+    const sequence=++modalSequence,title=name+" — Economic Calendar This Week";
+    const stillCurrent=()=>sequence===modalSequence&&modal.classList.contains("open")&&modalTitle.textContent===title;
+    modalTitle.textContent=title;
     modalBody.innerHTML='<div class="watchlist-popup-empty">Loading relevant economic releases…</div>';
     modal.classList.add("open");
     document.body.style.overflow="hidden";
 
     try{
-      const allEvents=await getWeeklyFeed();
-      if(!modal.classList.contains("open"))return;
+      const feed=await getWeeklyFeed();
+      if(!stillCurrent())return;
+      const allEvents=feed.events;
 
       const relevant=allEvents
         .map(event=>({event,score:eventRelevanceScore(event,profile)}))
@@ -402,10 +340,10 @@
         .sort((a,b)=>b.score-a.score || new Date(a.event.date)-new Date(b.event.date))
         .slice(0,profile.maxEvents||5);
 
-      renderEvents(name,profile,relevant);
+      renderEvents(name,profile,relevant,feed.partial);
     }catch(err){
       console.error("Asset economic-calendar load failed",err);
-      if(modal.classList.contains("open")){
+      if(stillCurrent()){
         modalBody.innerHTML='<div class="watchlist-popup-empty">Economic releases could not be loaded right now.</div>';
       }
     }
