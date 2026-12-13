@@ -47,7 +47,7 @@
 
   async function fetchJson(path){
     try{
-      const response = await fetch(path,{cache:"no-cache"});
+      const response = await fetch(window.PSDDataV2.resolveDataUrl(path),{cache:"no-cache"});
       if(response.ok) return await response.json();
     }catch(_error){}
     return {};
@@ -1132,7 +1132,7 @@
     const watchlistId = watchlistResult.data.id;
     const backgroundPromise = Promise.all([
       fetchJson("dashboard_live.json"),
-      fetchJson("technical_data.json"),
+      technicalData(),
       client.rpc("get_user_sentiment")
     ]);
     const firstResults = await Promise.all([

@@ -57,12 +57,13 @@
   function eventCategory(e){return typeof e?.category==="string"?e.category.trim():"";}
   // Profile categories are relevance configuration, not inferred classifications.
   const categoryProfiles={
-    "Inflation":["Inflation & Prices"],"Labor":["Employment & Labor"],
-    "Central Bank":["Central Banks & Monetary Policy"],"Consumer":["Consumer Spending & Retail","Business & Consumer Surveys"],
+    "Inflation":["Inflation & Prices"],"Labor":["Employment & Labor","Employement"],
+    "Central Bank":["Central Banks & Monetary Policy","Central Banks"],"Consumer":["Consumer Spending & Retail","Business & Consumer Surveys","Confidence Index"],
     "Growth":["Economic Growth & Production","Business & Consumer Surveys"],
     "Energy":["Energy"],"Housing":["Real Estate & Housing"],"Trade":["International Trade"]
   };
-  function categoryAllowed(category,profile){return !category||!profile.categories.length||profile.categories.some(k=>categoryProfiles[k]?.includes(category));}
+  function isMappedCategory(category){return Object.values(categoryProfiles).some(labels=>labels.includes(category));}
+  function categoryAllowed(category,profile){return !isMappedCategory(category)||!profile.categories.length||profile.categories.some(k=>categoryProfiles[k]?.includes(category));}
   function categoryWeight(category,profile){return category?Math.max(0,...Object.entries(profile.categoryWeights||{}).filter(([k])=>categoryProfiles[k]?.includes(category)).map(([,v])=>Number(v)||0)):0;}
 
   function eventTime(e){
@@ -222,7 +223,7 @@
     weeklyKey=key;
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
     const request=(async()=>{
-      const res=await fetch(FEED_URL,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({start:ymd(addDays(start,-1)),end:ymd(addDays(end,1)),countries:MAJOR_COUNTRIES}),cache:"no-store",signal:controller.signal});
+      const res=await fetch(FEED_URL,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({start:ymd(addDays(start,-1)),end:ymd(addDays(end,1)),countries:MAJOR_COUNTRIES,...CalendarData.BROWSER_REQUEST}),cache:"no-store",signal:controller.signal});
       if(!res.ok)throw Error("Economic calendar feed unavailable.");
       const data=CalendarData.normalizeEnvelope(await res.json());
       const events=data.events.filter(e=>{
@@ -275,7 +276,7 @@
 
     const note=document.createElement("div");
     note.className="watchlist-economic-note";
-    note.textContent=profile.reason+" · Ranked by supplied country, impact and category · Current week"+(events.some(x=>!eventCategory(x.event))?" · Unclassified releases ranked by country and impact only":"")+(partial?" · Partial feed":"");
+    note.textContent=profile.reason+" · Ranked by supplied country, impact and category · Current week"+(events.some(x=>!isMappedCategory(eventCategory(x.event)))?" · Unmapped releases ranked by country and impact only":"")+(partial?" · Partial feed":"");
     modalBody.appendChild(note);
 
     if(!events.length){

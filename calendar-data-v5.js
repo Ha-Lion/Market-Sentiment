@@ -3,18 +3,25 @@
  "use strict";
  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
  const keys=["psdid","name","country","unit","frequency","importance","category","day","scheduled_at","received_at","reference","previous","forecast","actual","revised_actual","event_id","status","ai_prediction"];
+ const v3Keys=[...keys,"time_mode","relevant_assets"];
+ const BROWSER_REQUEST=Object.freeze({delivery_contract:"psdid-compact-v3"});
  const isCompact=r=>r&&own(r,"event_id")&&!own(r,"event")&&!own(r,"native_event");
  function normalizeRow(r,force=false){
   if(!r||typeof r!=="object"||Array.isArray(r))throw Error("Invalid Calendar record");
-  if(!force&&!isCompact(r))return r;
+  if(!force&&!isCompact(r)){
+   if(!own(r,"category")&&r.master_registry&&own(r.master_registry,"category"))return {...r,category:r.master_registry.category};
+   return r;
+  }
+  const v3=force==="v3"||(!force&&own(r,"time_mode")&&own(r,"relevant_assets"));
+  if(v3&&(!v3Keys.every(k=>own(r,k))||Object.keys(r).length!==v3Keys.length||r.time_mode!==(r.scheduled_at===null?"date_only":"exact")||!(r.relevant_assets===null||typeof r.relevant_assets==="string"||Array.isArray(r.relevant_assets)&&r.relevant_assets.every(x=>typeof x==="string"))))throw Error("Invalid browser Calendar record");
   if(!keys.every(k=>own(r,k))||!/^[A-Z]{2}[0-9]{3,8}$/.test(r.psdid)||!/^[a-f0-9]{64}$/.test(r.event_id)||!/^[A-Z]{2}$/.test(r.country)||typeof r.name!=="string"||!r.name.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(r.day)||!Number.isFinite(Date.parse(r.day))||new Date(r.day+"T00:00:00Z").toISOString().slice(0,10)!==r.day)throw Error("Invalid compact Calendar identity or fields");
   for(const k of ["scheduled_at","received_at"])if(r[k]!==null&&(typeof r[k]!=="string"||!/(?:Z|[+-]\d{2}:\d{2})$/.test(r[k])||!Number.isFinite(Date.parse(r[k]))))throw Error("Invalid compact Calendar timestamp");
   for(const k of ["previous","forecast","actual","revised_actual","ai_prediction"])if(r[k]!==null&&!(typeof r[k]==="number"&&Number.isFinite(r[k]))&&!(typeof r[k]==="string"&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(r[k])))throw Error("Invalid compact Calendar value");
-  return {...r,id:"psdid-event:"+r.psdid+":"+r.event_id,series_id:"psdid:"+r.psdid,event:r.name,country_code:r.country,native_day:r.day,date:r.scheduled_at??r.day,time_mode:r.scheduled_at===null?"date_only":"exact"};
+  return {...r,id:"psdid-event:"+r.psdid+":"+r.event_id,series_id:"psdid:"+r.psdid,event:r.name,country_code:r.country,native_day:r.day,date:r.scheduled_at??r.day,time_mode:v3?r.time_mode:(r.scheduled_at===null?"date_only":"exact")};
  }
  function normalizeEnvelope(data){
   if(!data||!Array.isArray(data.events))throw Error("Invalid Calendar feed");
-  const explicit=typeof data.delivery_contract==="string"&&/^psdid-compact-v[12]$/.test(data.delivery_contract);
+  const explicit=data.delivery_contract==="psdid-compact-v3"?"v3":typeof data.delivery_contract==="string"&&/^psdid-compact-v[12]$/.test(data.delivery_contract);
   return {...data,events:data.events.map(r=>normalizeRow(r,explicit))};
  }
  const aiPrediction=r=>own(r??{},"ai_prediction")?r.ai_prediction:null;
@@ -23,7 +30,7 @@
  function sameRows(a,b){if(a===b)return true;if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;return a.every((r,i)=>JSON.stringify(r)===JSON.stringify(b[i]));}
  function rawRecord(r){
   if(keys.every(k=>own(r,k))&&!own(r,"native_event")&&r.id==="psdid-event:"+r.psdid+":"+r.event_id&&r.event===r.name&&r.native_day===r.day){
-   const {id,series_id,event,country_code,native_day,date,time_mode,...raw}=r;return raw;
+   const {id,series_id,event,country_code,native_day,date,time_mode,...raw}=r;return own(raw,"relevant_assets")?{...raw,time_mode}:raw;
   }
   return r;
  }
@@ -69,5 +76,5 @@
  if(units.size>1)result.state="mixed_units";else if(conflicts)result.state="conflict";else if(bases.size>1)result.state="mixed_dates";else if(distinctDates<2)result.state=distinctDates===1?"single_date":"no_history";else result.constant=validPoints.every(p=>p.value===validPoints[0].value);
  return result;
 }
- root.PSDCalendarData=Object.freeze({historyTrend,conditionalVersion,acceptUnchanged,boundedStore,rememberHistory,historyTTL,FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,revisedActual,apiForecast,sameRows,rawRecord});
+ root.PSDCalendarData=Object.freeze({BROWSER_REQUEST,historyTrend,conditionalVersion,acceptUnchanged,boundedStore,rememberHistory,historyTTL,FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,revisedActual,apiForecast,sameRows,rawRecord});
 })(typeof window!=="undefined"?window:globalThis);

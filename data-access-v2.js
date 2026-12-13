@@ -16,7 +16,7 @@
 (function(){
   "use strict";
 
-  const VERSION = "PSD_DATA_ACCESS_V2_R2_LIVE_1";
+  const VERSION = "PSD_DATA_ACCESS_V2_R2_LIVE_2";
 
   // Public, read-only R2 endpoint. No R2 credentials are ever exposed to the browser.
   const R2_LIVE_BASE = "https://public-sentiment-r2-live.yehuda-kohen.workers.dev/";
@@ -110,6 +110,36 @@
       if(required) throw new Error(`PSDDataV2: invalid JSON from ${resolvedPath}: ${error.message}`);
       return null;
     }
+  }
+
+  // Revalidate large engine files. A matching strong ETag permits reuse.
+  const versionedFiles=new Set(["instrument_history_compact.json","technical_data.json"]);
+  const versionedCache=new Map(),versionedPending=new Map();
+  const strongTag=r=>{const t=r.headers.get("etag");return typeof t==="string"&&/^"[^"]+"$/.test(t)?t:null;};
+  async function fetchVersionedJson(path){
+    if(!versionedFiles.has(path))return fetchJson(path,{cache:"no-cache"});
+    const url=resolveDataUrl(path);
+    if(versionedPending.has(url))return versionedPending.get(url);
+    const task=(async()=>{
+      const prior=versionedCache.get(url);
+      if(prior?.tag){
+        const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+        try{
+          const head=await fetch(url,{method:"HEAD",cache:"no-cache",credentials:"omit",signal:controller.signal});
+          if(head.ok&&strongTag(head)===prior.tag&&(head.url||url)===prior.url)return prior.data;
+        }catch(_err){}finally{clearTimeout(timer);}
+      }
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000);
+      try{
+        const response=await fetch(url,{cache:"no-cache",credentials:"omit",signal:controller.signal});
+        if(!response.ok)throw Error("Engine data HTTP "+response.status);
+        const data=await response.json(),tag=strongTag(response);
+        versionedCache.set(url,{data,tag,url:response.url||url});
+        return data;
+      }finally{clearTimeout(timer);}
+    })();
+    versionedPending.set(url,task);
+    try{return await task;}finally{if(versionedPending.get(url)===task)versionedPending.delete(url);}
   }
 
   async function firstJson(paths){
@@ -316,6 +346,7 @@
     R2_LIVE_FILES,
     SOURCES,
     resolveDataUrl,
+    fetchVersionedJson,
     fetchJson,
     firstJson,
     loadPrioritySources,

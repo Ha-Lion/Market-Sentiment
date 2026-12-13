@@ -175,6 +175,8 @@ html[data-psd-theme="dark"] .board::before{opacity:.58!important;}
 </style>
 </head><body>
 <div id="site-header"></div>
+<script src="data-access-v2.js?v=20261213-delivery"></script>
+<script src="calendar-data-v5.js?v=4"></script>
 <script src="site-nav.js?v=20261125-contabo3"></script>
 <script src="site-theme.js?v=20" defer></script>
 <header class="top"><div><div class="brand">User's Dashboard</div><div class="sub">Personal market workspace</div></div><div class="buttons"><span id="psdPersistenceNotice" class="status" role="status" aria-live="polite" hidden></span><button class="btn" id="settingsMain">⚙ Dashboard Settings</button><button class="btn" id="addTile">＋ Add Tile</button><button class="btn" id="restoreTiles" title="Clear all tiles in this workspace and reset its name">↺ Clear Workspace</button><button class="btn" id="a69ChooseLayout" type="button" title="Save, use, and manage layouts">▤ Layouts</button><div aria-label="Saved workspaces" class="workspace-presets" id="workspacePresets" role="group"><button class="btn preset" data-preset="0" title="Switch workspace; double-click to rename">Workspace 1</button><button class="btn preset" data-preset="1" title="Switch workspace; double-click to rename">Workspace 2</button><button class="btn preset" data-preset="2" title="Switch workspace; double-click to rename">Workspace 3</button><button class="btn preset" data-preset="3" title="Switch workspace; double-click to rename">Workspace 4</button><button class="btn preset" data-preset="4" title="Switch workspace; double-click to rename">Workspace 5</button></div></div><div hidden="" id="labControls"><button id="v8Refresh">Recheck Data</button><button id="autoArrange">Arrange Tiles</button><button disabled="" id="undoArrange">Undo Arrange</button><button id="importData">Import Data Snapshot</button><input accept="application/json,.json" aria-label="Import market snapshot" id="dataFile" type="file"/><button id="clearData">Clear Snapshot</button><button id="dataHealth">Data Health</button><button id="templateData">Snapshot Template</button><button id="backup">Back Up Workspaces</button><button id="importLayout">Restore Backup</button><input accept="application/json,.json" aria-label="Import saved layout" id="importFile" type="file"/><button id="densityToggle">Compact spacing: Off</button><button id="restore">Restore Closed</button><button id="unlock">Unlock All</button><button id="reset">Reset Lab</button></div></header>
@@ -982,9 +984,7 @@ async function v36Refresh(){
  if(Date.now()-v36LastFetch<240000)return;
  v36LastFetch=Date.now();
  try{
- const r=await fetch('instrument_history_compact.json',{cache:'no-store',credentials:'omit'});
- if(!r.ok)throw Error('Instrument feed HTTP '+r.status);
- const d=await r.json();v79SetHistory(d);const rec=Array.isArray(d.records)?d.records.at(-1):null;
+ const d=await window.PSDDataV2.fetchVersionedJson('instrument_history_compact.json');v79SetHistory(d);const rec=Array.isArray(d.records)?d.records.at(-1):null;
  const at=parseWebsiteTime(rec?.updated_utc||d.updated_utc);
  if(!rec||!rec.instruments||!ageOK(at,48)){v36Feed=null;v36Updated=null;v37FeedError='Missing, invalid, or older than 48 hours';v37UpdateBadge();if(typeof render==='function')render();return;}
  v36Feed=rec.instruments;v36Updated=at;v37FeedError='';v37UpdateBadge();
@@ -1114,9 +1114,7 @@ function v77MarketRows(asset){
 function v62Prices(asset){return v77MarketRows(asset)}
 async function v77LoadMarketHistory(){
  try{
-  const r=await fetch('technical_data.json',{cache:'no-store',credentials:'omit'});
-  if(!r.ok)throw Error('Market history HTTP '+r.status);
-  const json=await r.json();const stamp=parseWebsiteTime(json.updated_utc);
+  const json=await window.PSDDataV2.fetchVersionedJson('technical_data.json');const stamp=parseWebsiteTime(json.updated_utc);
   if(!json.technical||typeof json.technical!=='object'||!ageOK(stamp,48))throw Error('Market history is outdated or malformed');
   v77MarketFeed=json.technical;v77MarketUpdated=stamp;v77MarketStatus='';
  }catch(e){v77MarketFeed=null;v77MarketUpdated=null;v77MarketStatus=String(e.message||e);}
@@ -1543,7 +1541,7 @@ const A3_COUNTRIES=[...V97_COUNTRIES];
 function a3CountrySlots(t){const slots=Array.isArray(t.countrySlots)?t.countrySlots:V97_COUNTRIES.map(x=>x[0]);return Array.from({length:15},(_,i)=>A3_COUNTRIES.some(c=>c[0]===slots[i])?slots[i]:'')}
 function a3CountriesTile(t){const slots=a3CountrySlots(t);return `<div class="muted">Choose a country to update calendar-linked Fundamental Drivers. Configure up to 15 countries in tile settings.</div><div class="stack" style="margin-top:10px">${slots.map((code,i)=>`<button type="button" class="side-item ${code===v97Country?'selected':''} ${code?'':'muted'}" data-a3-country="${safe(code)}" ${code?'':'disabled'}>${code?safe(A3_COUNTRIES.find(c=>c[0]===code)?.[1]||code):'Empty slot '+(i+1)} <span class="num">${code?'›':''}</span></button>`).join('')}</div><p class="muted">${safe(v97Status)}</p>`}
 const V97_TOP=['Interest Rate','Inflation / CPI','GDP','Employment','Unemployment','Manufacturing PMI','Services PMI','Retail Sales','Industrial Production','Trade Balance','Producer Price Index / PPI','Consumer Confidence','Housing Starts','Wage Growth','Central Bank Balance Sheet'];
-const V97_FEED='https://fupexuonvzakoguucglk.supabase.co/functions/v1/economic-calendar-feed';
+const V97_FEED=window.PSDCalendarData.FEED_URL;
 let v97Country='US',v97Events=[],v97Status='Choose a country to load calendar releases.',v97Request=0;
 const v97Store='psd-user-dashboard-production-v1-country';
 try{const saved=localStorage.getItem(v97Store);if(V97_COUNTRIES.some(c=>c[0]===saved))v97Country=saved}catch(e){}
@@ -1559,16 +1557,17 @@ async function v97LoadCountry(country){
  const req=++v97Request;v97Events=[];v97Status='Loading economic calendar…';render();
  const today=new Date((a10AsOf('fundamental')||new Date().toISOString().slice(0,10))+'T12:00:00Z'),start=new Date(today.getTime()-45*864e5).toISOString().slice(0,10),end=new Date(today.getTime()+14*864e5).toISOString().slice(0,10);
  try{
-  const response=await fetch(V97_FEED,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({start,end,countries:[country]}),cache:'no-store'});
+  const response=await fetch(V97_FEED,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({start,end,countries:[country],...window.PSDCalendarData.BROWSER_REQUEST}),cache:'no-store'});
   if(!response.ok)throw new Error('Calendar API returned '+response.status);
   const data=await response.json();
   if(req!==v97Request)return;
-  const rows=Array.isArray(data)?data:Array.isArray(data.events)?data.events:Array.isArray(data.data?.events)?data.data.events:[];
+  if(data.data_path!=="supabase-psdid"||data.external_collection!==false)throw Error("Native Calendar feed required");
+  const rows=window.PSDCalendarData.normalizeEnvelope(data).events.filter(e=>e.psdid&&e.event_id&&!e.delivery_origin);
   v97Events=rows.filter(e=>{
    let c=String(e.country_code||e.countryCode||'').toUpperCase();
    return c===country||(country==='GB'&&c==='UK')||(country==='EU'&&['EA','EMU'].includes(c))||(!c&&String(e.country||'').toLowerCase()===v97CountryName().toLowerCase());
   });
-  v97Status=v97Events.length?`${v97Events.length} calendar events (past 45 / next 14 days)`:'No calendar events returned for this country/date window.';
+  v97Status=(v97Events.length?`${v97Events.length} calendar events (past 45 / next 14 days)`:'No native calendar events returned for this country/date window.')+(data.complete!==true||data.partial===true?' · Native coverage incomplete':'');
  }catch(err){if(req!==v97Request)return;v97Status='Calendar unavailable: '+err.message}
  render();
 }
@@ -1598,8 +1597,8 @@ function v97FundamentalContent(t){
   const prior=latest?matches.find(e=>date(e)<date(latest)&&available(e.actual)):null;
   const upcoming=asOf?null:matches.find(e=>date(e)>new Date().toISOString().slice(0,10)&&available(e.forecast));
   const forecastSource=latest&&available(latest.forecast)?latest:upcoming||matches.find(e=>available(e.forecast));
-  const previousValue=latest&&available(latest.previous)?latest.previous:prior?.actual;
-  const previousDate=prior?date(prior):'';
+  const previousValue=latest&&available(latest.previous)?latest.previous:null;
+  const previousDate=prior&&latest&&prior.psdid===latest.psdid&&available(previousValue)&&String(prior.actual)===String(previousValue)?date(prior):'';
   html+=`<div class="v105-fund-grid" role="group" aria-label="${safe(n)} economic values">
    <div class="v105-cell"><div class="v105-label">Previous</div><div class="v105-value">${show(previousValue)}</div><div class="v105-date">${previousDate?safe(previousDate):'Date unavailable'}</div></div>
    <div class="v105-cell"><div class="v105-label">Forecast</div><div class="v105-value">${show(forecastSource?.forecast)}</div><div class="v105-date">${forecastSource&&date(forecastSource)?safe(date(forecastSource)):'Date unavailable'}</div></div>
