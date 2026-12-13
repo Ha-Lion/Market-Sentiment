@@ -2,6 +2,7 @@
 <!-- Calendar V5 compact preparation | current Contabo compatibility | isolated development -->
 <html lang="en">
 <head>
+  <meta name="psd-calendar-revision" content="20261213-category-history-r2">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Economic Calendar | Public Sentiment Dash</title>
@@ -841,7 +842,7 @@
   .ec-page .ec-table col.ec-col-event{width:55%;}
   .ec-page .ec-table col.ec-col-history{width:45%;}
   .ec-page .ec-table th.ec-event-heading,.ec-page .ec-table td.ec-event{min-width:180px;}
-  .ec-page .ec-table th:nth-child(7),.ec-page .ec-table td.ec-history-cell{min-width:140px;}
+  .ec-page .ec-table th.ec-history-column-heading,.ec-page .ec-table td.ec-history-cell{min-width:140px;}
   /* Wrap multiword headers and keep numeric values readable in compact cells. */
   .ec-page .ec-table thead th{width:auto;white-space:normal;line-height:1.25;letter-spacing:.02em;}
   .ec-page .ec-table th.ec-heading-compact{padding-left:4px!important;padding-right:4px!important;}
@@ -1100,14 +1101,14 @@
         <table class="ec-table">
           <colgroup>
             <col class="ec-col-time"><col class="ec-col-frequency"><col class="ec-col-country"><col class="ec-col-category"><col class="ec-col-impact">
-            <col class="ec-col-event"><col class="ec-col-history"><col class="ec-col-unit"><col class="ec-col-previous">
+            <col class="ec-col-event"><col class="ec-col-unit"><col class="ec-col-previous">
             <col class="ec-col-api-forecast"><col class="ec-col-ai-forecast"><col class="ec-col-actual"><col class="ec-col-revised">
-            <col class="ec-col-assets"><col class="ec-col-actions">
+            <col class="ec-col-assets"><col class="ec-col-history"><col class="ec-col-actions">
           </colgroup>
           <thead>
             <tr>
               <th class="ec-heading-compact">Time</th><th class="ec-heading-compact">Frequency</th><th class="ec-heading-compact">Ctry</th><th class="ec-heading-compact">Category</th><th>Impact</th><th class="ec-event-heading">Event</th>
-              <th>12M History</th><th class="ec-heading-compact">Unit</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow" title="API forecast supplied through the Calendar feed">Other<br>Forecasts</th><th class="ec-heading-forecast-narrow" title="Verified Kaggle prediction linked to this Event ID">PSD AI<br>Forecast</th><th class="ec-heading-compact">Release<br>Final</th><th class="ec-heading-compact">Revised<br>Actual</th><th class="ec-heading-compact">Relevant<br>Assets</th><th>Actions</th>
+              <th class="ec-heading-compact">Unit</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow" title="API forecast supplied through the Calendar feed">Other<br>Forecasts</th><th class="ec-heading-forecast-narrow" title="Verified Kaggle prediction linked to this Event ID">PSD AI<br>Forecast</th><th class="ec-heading-compact">Release<br>Final</th><th class="ec-heading-compact">Revised<br>Actual</th><th class="ec-heading-compact">Relevant<br>Assets</th><th class="ec-history-column-heading">12M History</th><th>Actions</th>
             </tr>
           </thead>
           <tbody id="calendar-body">
@@ -1284,9 +1285,8 @@
         </label>`).join("");
     }
 
-    // The fixed Beeks taxonomy is the sole source of category filter choices.
-    // The displayed checkbox values and defaults cannot diverge.
-    const BEEKS_CATEGORY_OPTIONS=Object.freeze([...document.querySelectorAll('input[name="saved-category"]')].map(input=>input.value));
+    // Official Beeks R8 taxonomy. Filter preferences only, never source classification.
+    const BEEKS_CATEGORY_OPTIONS=Object.freeze(["Inflation & Prices","Economic Growth & Production","Consumer Spending & Retail","International Trade","Government & Fiscal Policy","Central Banks & Monetary Policy","Employment & Labor","Business & Consumer Surveys","Finance & Capital Markets","Real Estate & Housing","Energy","Commodities & Agriculture"]);
     const DEFAULT_SETTINGS = {
       countries:["US","EU","GB","JP","CA"],
       categories:[...BEEKS_CATEGORY_OPTIONS],
@@ -1925,10 +1925,11 @@
       });
     }
 
-    // Importance may have supplied or missing values. Category controls are fixed
-    // to the Beeks taxonomy and must never be expanded from feed observations.
+    // Dynamic filter choices are permitted for importance only. The Beeks category
+    // vocabulary is fixed; neither old preferences nor old snapshots can add labels.
     let quickCountryOptionsKey=null,quickCategoryOptionsKey=null,quickImpactOptionsKey=null;
     function ensureFeedFilterChoices(name,key,observed){
+      if(name!=="saved-impact"||key!=="impacts")return;
       const controls=[...document.querySelectorAll('input[name="'+name+'"]')];
       if(!controls.length)return;
       const existing=new Set(controls.map(i=>i.value));
@@ -2106,7 +2107,6 @@
               <button class="ec-event-link" type="button" data-open-event="${esc(eventUIKey(e))}">${esc(calendarEventDisplayName(e))}</button>
               <button class="psd-glossary-info" type="button" aria-label="Explain this economic event" aria-expanded="false" data-economic-glossary="${esc(eventUIKey(e))}">i</button>
             </td>
-            <td class="ec-history-cell"><span class="ec-spark-empty" data-spark-event="${esc(eventUIKey(e))}">…</span></td>
             <td class="ec-meta-cell">${formatValue(e.unit)}</td>
             <td class="value muted"${economicValueLabel(e.previous,"Previous",e)}>${formatValue(e.previous)}</td>
             <td class="value"${economicValueLabel(CalendarData.apiForecast(e),"Other Forecasts",e)}>${formatValue(CalendarData.apiForecast(e))}</td>
@@ -2114,6 +2114,7 @@
             <td class="value ${actualClass(e)}"${economicValueLabel(e.actual,"Actual",e)}>${narrativeActualDetails(e)?`<button class="ec-report-detail-link" type="button" data-open-event="${esc(eventUIKey(e))}" aria-label="Open exact supplied value">Details</button>`:formatValue(e.actual)}</td>
             <td class="value"${economicValueLabel(CalendarData.revisedActual(e),"Revised Actual",e)}>${formatValue(CalendarData.revisedActual(e))}</td>
             <td class="ec-assets-cell"><div class="ec-assets">${assets.map(a=>`<span class="ec-chip">${esc(a)}</span>`).join("")||'<span class="muted" title="No authoritative relevant-asset mapping supplied">—</span>'}</div></td>
+            <td class="ec-history-cell"><span class="ec-spark-empty" data-spark-event="${esc(eventUIKey(e))}">…</span></td>
             <td class="ec-actions-cell">
               <div class="ec-event-actions">
                 <button class="ec-icon-btn" type="button" title="Add to calendar" aria-label="Add to calendar" data-action="calendar" data-event-id="${esc(eventUIKey(e))}">📅</button>
