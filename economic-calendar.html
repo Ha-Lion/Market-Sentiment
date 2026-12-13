@@ -1015,21 +1015,20 @@
 
               <div class="ec-pref-section">
                 <div class="ec-pref-title">Event Classification</div>
+                <p id="category-migration-note" class="ec-save-status" hidden>Older category preferences have changed. Please review your selections before saving.</p>
                 <div class="ec-checks">
-                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Inflation" checked> Inflation</label>
-                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Labor" checked> Labor / Employment</label>
-                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Central Bank" checked> Central Bank</label>
-                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Growth" checked> Growth / Business</label>
+                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Inflation &amp; Prices" checked> Inflation &amp; Prices</label>
+                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Economic Growth &amp; Production" checked> Economic Growth &amp; Production</label>
+                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Consumer Spending &amp; Retail" checked> Consumer Spending &amp; Retail</label>
+                  <label class="ec-check"><input type="checkbox" name="saved-category" value="International Trade" checked> International Trade</label>
+                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Government &amp; Fiscal Policy" checked> Government &amp; Fiscal Policy</label>
+                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Central Banks &amp; Monetary Policy" checked> Central Banks &amp; Monetary Policy</label>
+                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Employment &amp; Labor" checked> Employment &amp; Labor</label>
+                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Business &amp; Consumer Surveys" checked> Business &amp; Consumer Surveys</label>
+                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Finance &amp; Capital Markets" checked> Finance &amp; Capital Markets</label>
+                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Real Estate &amp; Housing" checked> Real Estate &amp; Housing</label>
                   <label class="ec-check"><input type="checkbox" name="saved-category" value="Energy" checked> Energy</label>
-                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Housing" checked> Housing</label>
-                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Trade" checked> Trade</label>
-                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Government" checked> Government / Fiscal</label>
-                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Consumer" checked> Consumer</label>
-                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Holiday" checked> Holidays / Market Closures</label>
-                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Auction" checked> Bond Auctions / Debt</label>
-                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Speech" checked> Speeches / Meetings</label>
-                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Markets" checked> Market / Financial Events</label>
-                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Other" checked> Other</label>
+                  <label class="ec-check"><input type="checkbox" name="saved-category" value="Commodities &amp; Agriculture" checked> Commodities &amp; Agriculture</label>
                 </div>
               </div>
             </div>
@@ -1285,9 +1284,12 @@
         </label>`).join("");
     }
 
+    // The fixed Beeks taxonomy is the sole source of category filter choices.
+    // The displayed checkbox values and defaults cannot diverge.
+    const BEEKS_CATEGORY_OPTIONS=Object.freeze([...document.querySelectorAll('input[name="saved-category"]')].map(input=>input.value));
     const DEFAULT_SETTINGS = {
       countries:["US","EU","GB","JP","CA"],
-      categories:["Inflation","Labor","Central Bank","Growth","Energy","Housing","Trade","Government","Consumer","Holiday","Auction","Speech","Markets","Other"],
+      categories:[...BEEKS_CATEGORY_OPTIONS],
       impacts:["high","medium","low"],
       all_categories:true,all_impacts:true,
       timezone:"America/New_York",
@@ -1838,18 +1840,45 @@
       return [...document.querySelectorAll(`input[name="${name}"]:checked`)].map(x=>x.value);
     }
 
+    // Compatibility for user preferences only; never translate or classify a feed row.
+    const LEGACY_CATEGORY_PREFERENCES=Object.freeze({
+      "Inflation":["Inflation & Prices"],
+      "Labor":["Employment & Labor"],"Labor / Employment":["Employment & Labor"],"Employement":["Employment & Labor"],"Employment":["Employment & Labor"],
+      "Central Bank":["Central Banks & Monetary Policy"],"Central Banks":["Central Banks & Monetary Policy"],
+      "Growth":["Economic Growth & Production","Business & Consumer Surveys"],"Growth / Business":["Economic Growth & Production","Business & Consumer Surveys"],
+      "Economy":["Economic Growth & Production"],
+      "Housing":["Real Estate & Housing"],"Trade":["International Trade"],
+      "Government":["Government & Fiscal Policy"],"Government / Fiscal":["Government & Fiscal Policy"],
+      "Consumer":["Consumer Spending & Retail","Business & Consumer Surveys"],"Confidence Index":["Business & Consumer Surveys"],
+      "Markets":["Finance & Capital Markets"],"Market / Financial Events":["Finance & Capital Markets"]
+    });
+    function migrateCategoryPreference(value){
+      if(BEEKS_CATEGORY_OPTIONS.includes(value))return [value];
+      if(typeof value==="string"&&Object.prototype.hasOwnProperty.call(LEGACY_CATEGORY_PREFERENCES,value))return LEGACY_CATEGORY_PREFERENCES[value];
+      return [];
+    }
+    function normalizeCategoryPreferences(x){
+      const hasSelection=Array.isArray(x.categories)&&x.categories.length>0;
+      const original=hasSelection?[...new Set(x.categories)]:BEEKS_CATEGORY_OPTIONS;
+      const legacyDefaults=["Inflation","Labor","Central Bank","Growth","Energy","Housing","Trade","Government","Consumer","Other"];
+      const selected=new Set(original.flatMap(migrateCategoryPreference));
+      const all=typeof x.all_categories==="boolean"?x.all_categories:!hasSelection||BEEKS_CATEGORY_OPTIONS.every(c=>original.includes(c))||legacyDefaults.every(c=>original.includes(c));
+      const review=Boolean(x.category_preferences_review)||(!all&&original.some(c=>!BEEKS_CATEGORY_OPTIONS.includes(c)));
+      // Retired-only choices cannot be translated safely. Show the full calendar
+      // instead of silently emptying it, and ask the user to review preferences.
+      const reset=selected.size===0&&hasSelection;
+      return {categories:all||reset?[...BEEKS_CATEGORY_OPTIONS]:BEEKS_CATEGORY_OPTIONS.filter(c=>selected.has(c)),all_categories:all||reset,category_preferences_review:review||reset};
+    }
     function normalizeSettings(v){
       const x=v&&typeof v==="object"?v:{};
-      const oldDefaults=["Inflation","Labor","Central Bank","Growth","Energy","Housing","Trade","Government","Consumer","Other"];
-      const categories=Array.isArray(x.categories)&&x.categories.length?[...new Set(x.categories)]:[...DEFAULT_SETTINGS.categories];
+      const categoryPreferences=normalizeCategoryPreferences(x);
       const impacts=Array.isArray(x.impacts)&&x.impacts.length?[...new Set(x.impacts)]:[...DEFAULT_SETTINGS.impacts];
-      const allCategories=typeof x.all_categories==="boolean"?x.all_categories:oldDefaults.every(c=>categories.includes(c));
       const allImpacts=typeof x.all_impacts==="boolean"?x.all_impacts:DEFAULT_SETTINGS.impacts.every(c=>impacts.includes(c));
       return {
         countries:Array.isArray(x.countries)&&x.countries.length?[...new Set(x.countries.map(c=>String(c).toUpperCase()==="UK"?"GB":String(c).toUpperCase()))]:[...DEFAULT_SETTINGS.countries],
-        categories:allCategories?[...new Set([...DEFAULT_SETTINGS.categories,...categories])]:categories,
+        ...categoryPreferences,
         impacts:allImpacts?[...new Set([...DEFAULT_SETTINGS.impacts,...impacts])]:impacts,
-        all_categories:allCategories,all_impacts:allImpacts,
+        all_impacts:allImpacts,
         timezone:typeof x.timezone==="string"&&Object.prototype.hasOwnProperty.call(TZ_LABELS,x.timezone)?x.timezone:DEFAULT_SETTINGS.timezone,
         reminder_email:Boolean(x.reminder_email),reminder_sms:Boolean(x.reminder_sms),
         reminder_desktop:Boolean(x.reminder_desktop),
@@ -1884,6 +1913,7 @@
       [["saved-category","categories"],["saved-impact","impacts"]].forEach(([name,key])=>{
         document.querySelectorAll(`input[name="${name}"]`).forEach(i=>i.checked=settings["all_"+key]||settings[key].includes(i.value));
       });
+      document.getElementById("category-migration-note").hidden=!settings.category_preferences_review;
       document.getElementById("saved-timezone").value=settings.timezone;
       document.getElementById("default-email-reminder").checked=Boolean(settings.reminder_email);
       document.getElementById("default-sms-reminder").checked=Boolean(settings.reminder_sms);
@@ -1895,8 +1925,8 @@
       });
     }
 
-    // Preserve existing saved filters. Newly supplied categories/importance
-    // appear in the same controls, including an explicit missing-value choice.
+    // Importance may have supplied or missing values. Category controls are fixed
+    // to the Beeks taxonomy and must never be expanded from feed observations.
     let quickCountryOptionsKey=null,quickCategoryOptionsKey=null,quickImpactOptionsKey=null;
     function ensureFeedFilterChoices(name,key,observed){
       const controls=[...document.querySelectorAll('input[name="'+name+'"]')];
@@ -1920,7 +1950,6 @@
       const oldCategory=pendingRestoredFilters?.category??categoryFilter.value;
       const oldImpact=pendingRestoredFilters?.impact??impactFilter.value;
       if(allEvents.length)pendingRestoredFilters=null;
-      ensureFeedFilterChoices("saved-category","categories",allEvents.map(categoryFilterKey));
       ensureFeedFilterChoices("saved-impact","impacts",allEvents.map(impactFilterKey));
       const countryKey=JSON.stringify(settings.countries);
       if(countryKey!==quickCountryOptionsKey){
@@ -1928,13 +1957,14 @@
         quickCountryOptionsKey=countryKey;
       }
       countryFilter.value=settings.countries.includes(oldCountry)?oldCountry:"";
-      const cats=[...new Set(settings.categories)].sort();
+      const cats=BEEKS_CATEGORY_OPTIONS.filter(c=>settings.all_categories||settings.categories.includes(c)).sort();
       const categoryKey=JSON.stringify(cats);
       if(categoryKey!==quickCategoryOptionsKey){
         categoryFilter.innerHTML='<option value="">All classifications</option>'+cats.map(c=>'<option value="'+esc(c)+'">'+esc(filterLabel(c))+'</option>').join("");
         quickCategoryOptionsKey=categoryKey;
       }
-      categoryFilter.value=cats.includes(oldCategory)?oldCategory:"";
+      const restoredCategories=migrateCategoryPreference(oldCategory).filter(c=>cats.includes(c));
+      categoryFilter.value=restoredCategories.length===1?restoredCategories[0]:"";
       const impacts=[...new Set(settings.impacts)];
       const impactKey=JSON.stringify(impacts);
       if(impactKey!==quickImpactOptionsKey){
