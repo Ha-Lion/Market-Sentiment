@@ -306,7 +306,7 @@
         </div>
         <div class="watchlist-economic-number">Release Final: ${esc(e.actual??"—")}</div>
         <div class="watchlist-economic-number">Other Forecasts: ${esc(CalendarData.apiForecast(e)??"—")}</div>
-        <div class="watchlist-economic-number">PSD AI Forecast: ${esc(CalendarData.aiPrediction(e)??"—")}</div>
+        <div class="watchlist-economic-number">${CalendarData.aiPrediction(e)==null&&CalendarData.experimentalAiPrediction(e)!=null?"Experimental AI Forecast":"PSD AI Forecast"}: ${esc(CalendarData.aiPrediction(e)??CalendarData.experimentalAiPrediction(e)??"—")}</div>
         <div class="watchlist-economic-number">Previous: ${esc(e.previous??"—")}</div>
         <a class="watchlist-economic-link" href="economic-calendar.html?range=week&q=${q}">View</a>
       `;
