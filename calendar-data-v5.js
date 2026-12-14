@@ -59,6 +59,10 @@
  }
  const aiPrediction=r=>own(r??{},"ai_prediction")?r.ai_prediction:null;
  const experimentalAiPrediction=r=>own(r??{},"experimental_ai_prediction")?r.experimental_ai_prediction:null;
+ const formatAiForecast=v=>{
+  if(v==null||String(v).trim()==="")return "—";
+  const n=Number(v);return Number.isFinite(n)?n.toFixed(3):String(v);
+ };
  const revisedActual=r=>own(r??{},"revised_actual")?r.revised_actual:null;
  const apiForecast=r=>r?.forecast??null;
  function sameRows(a,b){if(a===b)return true;if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;return a.every((r,i)=>JSON.stringify(r)===JSON.stringify(b[i]));}
@@ -110,5 +114,5 @@
  if(units.size>1)result.state="mixed_units";else if(conflicts)result.state="conflict";else if(bases.size>1)result.state="mixed_dates";else if(distinctDates<2)result.state=distinctDates===1?"single_date":"no_history";else result.constant=validPoints.every(p=>p.value===validPoints[0].value);
  return result;
 }
- root.PSDCalendarData=Object.freeze({BROWSER_REQUEST,historyTrend,conditionalVersion,acceptUnchanged,boundedStore,rememberHistory,historyTTL,FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,experimentalAiPrediction,revisedActual,apiForecast,sameRows,rawRecord});
+ root.PSDCalendarData=Object.freeze({BROWSER_REQUEST,historyTrend,conditionalVersion,acceptUnchanged,boundedStore,rememberHistory,historyTTL,FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,experimentalAiPrediction,formatAiForecast,revisedActual,apiForecast,sameRows,rawRecord});
 })(typeof window!=="undefined"?window:globalThis);
