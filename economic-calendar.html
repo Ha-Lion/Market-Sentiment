@@ -1102,17 +1102,17 @@
           <colgroup>
             <col class="ec-col-time"><col class="ec-col-frequency"><col class="ec-col-country"><col class="ec-col-category"><col class="ec-col-impact">
             <col class="ec-col-event"><col class="ec-col-unit"><col class="ec-col-previous">
-            <col class="ec-col-api-forecast"><col class="ec-col-ai-forecast"><col class="ec-col-actual"><col class="ec-col-revised">
+            <col class="ec-col-api-forecast"><col class="ec-col-actual"><col class="ec-col-revised"><col class="ec-col-ai-forecast"><col class="ec-col-forecast-accuracy">
             <col class="ec-col-assets"><col class="ec-col-history"><col class="ec-col-actions">
           </colgroup>
           <thead>
             <tr>
               <th class="ec-heading-compact">Time</th><th class="ec-heading-compact">Frequency</th><th class="ec-heading-compact">Ctry</th><th class="ec-heading-compact">Category</th><th>Impact</th><th class="ec-event-heading">Event</th>
-              <th class="ec-heading-compact">Unit</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow" title="API forecast supplied through the Calendar feed">Other<br>Forecasts</th><th class="ec-heading-forecast-narrow" title="PSD AI forecasts may include unverified Kaggle research estimates; see value details">PSD AI<br>Forecast</th><th class="ec-heading-compact">Release<br>Final</th><th class="ec-heading-compact">Revised<br>Actual</th><th class="ec-heading-compact">Relevant<br>Assets</th><th class="ec-history-column-heading">Historical Data</th><th>Actions</th>
+              <th class="ec-heading-compact">Unit</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow" title="API forecast supplied through the Calendar feed">Other<br>Forecasts</th><th class="ec-heading-compact">Release<br>Final</th><th class="ec-heading-compact">Revised<br>Actual</th><th class="ec-heading-forecast-narrow" title="PSD AI forecasts may include unverified Kaggle research estimates; see value details">PSD AI<br>Forecast</th><th class="ec-heading-forecast-narrow" title="Forecast accuracy calculation not yet configured">Forecast<br>Accuracy</th><th class="ec-heading-compact">Relevant<br>Assets</th><th class="ec-history-column-heading">Historical Data</th><th>Actions</th>
             </tr>
           </thead>
           <tbody id="calendar-body">
-            <tr><td colspan="15" class="ec-loading">Loading economic calendar…</td></tr>
+            <tr><td colspan="16" class="ec-loading">Loading economic calendar…</td></tr>
           </tbody>
         </table>
       </div>
@@ -2081,7 +2081,7 @@
         lastCalendarTableMarkup=null;
         const message=allEvents.length?"No events match your current settings and filters.":activeSnapshot?.complete?"No scheduled events in this range.":"Checking for calendar updates…";
         body.querySelectorAll("canvas").forEach(canvas=>sparklineResizeObserver?.unobserve(canvas));
-        body.innerHTML='<tr><td colspan="15" class="ec-empty">'+esc(message)+'</td></tr>';
+        body.innerHTML='<tr><td colspan="16" class="ec-empty">'+esc(message)+'</td></tr>';
         updateCountdown();
         return;
       }
@@ -2092,7 +2092,7 @@
         const d=eventScheduledDate(e);
         const dk=eventDayKey(e);
         if(dk!==lastDay){
-          html+=`<tr class="ec-day-row" data-ec-row-key="day:${esc(dk)}"><td colspan="15">${esc(eventDayLabel(e))}</td></tr>`;
+          html+=`<tr class="ec-day-row" data-ec-row-key="day:${esc(dk)}"><td colspan="16">${esc(eventDayLabel(e))}</td></tr>`;
           lastDay=dk;
         }
         const impact=impactStyle(e);
@@ -2115,9 +2115,10 @@
             <td class="ec-meta-cell">${formatValue(e.unit)}</td>
             <td class="value muted"${economicValueLabel(e.previous,"Previous",e)}>${formatValue(e.previous)}</td>
             <td class="value"${economicValueLabel(CalendarData.apiForecast(e),"Other Forecasts",e)}>${formatValue(CalendarData.apiForecast(e))}</td>
-            <td class="value muted ec-forecast-pending"${economicValueLabel(aiValue,showExperimental?"Research AI Forecast":"PSD AI Forecast",e)}>${esc(CalendarData.formatAiForecast(aiValue))}</td>
             <td class="value ${actualClass(e)}"${economicValueLabel(e.actual,"Actual",e)}>${narrativeActualDetails(e)?`<button class="ec-report-detail-link" type="button" data-open-event="${esc(eventUIKey(e))}" aria-label="Open exact supplied value">Details</button>`:formatValue(e.actual)}</td>
             <td class="value"${economicValueLabel(CalendarData.revisedActual(e),"Revised Actual",e)}>${formatValue(CalendarData.revisedActual(e))}</td>
+            <td class="value muted ec-forecast-pending"${economicValueLabel(aiValue,showExperimental?"Research AI Forecast":"PSD AI Forecast",e)}>${esc(CalendarData.formatAiForecast(aiValue))}</td>
+            <td class="value muted" title="Forecast accuracy calculation not yet configured">—</td>
             <td class="ec-assets-cell"><div class="ec-assets">${assets.map(a=>`<span class="ec-chip">${esc(a)}</span>`).join("")||'<span class="muted" title="No authoritative relevant-asset mapping supplied">—</span>'}</div></td>
             <td class="ec-history-cell"><span class="ec-spark-empty" data-spark-event="${esc(eventUIKey(e))}">…</span></td>
             <td class="ec-actions-cell">
@@ -3587,8 +3588,8 @@
     // Export the agreed economic fields, technical identity and original
     // source JSON for lossless diagnostics. Do not guess missing values.
     function calendarCsvRows(rows){
-      const lines=[["PSDID","Name","Country","Unit","Frequency","Importance","Category","Release Date","Scheduled Release Time","Actual Received Time","Reference Period","Previous","Other Forecasts","PSD AI Forecast","Experimental AI Forecast","Release Final","Revised Actual","Event ID","Release Status","Raw Feed Record"]];
-      for(const e of rows)lines.push([e.psdid,e.event,e.country,e.unit,e.frequency,e.importance,e.category,e.native_day??e.day??eventDayKey(e),rawScheduledTime(e),e.received_at,e.reference,e.previous,CalendarData.apiForecast(e),CalendarData.aiPrediction(e),CalendarData.experimentalAiPrediction(e),e.actual,CalendarData.revisedActual(e),e.event_id??e.id,e.status,JSON.stringify(CalendarData.rawRecord(e))].map(feedText));
+      const lines=[["PSDID","Name","Country","Unit","Frequency","Importance","Category","Release Date","Scheduled Release Time","Actual Received Time","Reference Period","Previous","Other Forecasts","Release Final","Revised Actual","PSD AI Forecast","Forecast Accuracy","Relevant Assets","Experimental AI Forecast","Event ID","Release Status","Raw Feed Record"]];
+      for(const e of rows)lines.push([e.psdid,e.event,e.country,e.unit,e.frequency,e.importance,e.category,e.native_day??e.day??eventDayKey(e),rawScheduledTime(e),e.received_at,e.reference,e.previous,CalendarData.apiForecast(e),e.actual,CalendarData.revisedActual(e),CalendarData.aiPrediction(e)??CalendarData.experimentalAiPrediction(e),"",relevantAssets(e).join("; "),CalendarData.experimentalAiPrediction(e),e.event_id??e.id,e.status,JSON.stringify(CalendarData.rawRecord(e))].map(feedText));
       return lines;
     }
     function exportVisibleCSV(){

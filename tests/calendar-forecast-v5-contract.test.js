@@ -45,7 +45,19 @@ test("nonfinite estimate cannot display",()=>assert.equal(val(event,[{...predict
 test("research never changes native exported evidence",()=>{const raw=C.rawRecord(read());assert.equal(Object.prototype.hasOwnProperty.call(raw,"experimental_ai_prediction"),false);});
 test("conditional refresh requires forecast-aware version",()=>{const d={...payload(),conditional_refresh:{supported:true,version:"x"}};
  assert.equal(C.conditionalVersion(d),null);d.experimental_forecast_included_in_version=true;assert.equal(C.conditionalVersion(d),"x");});
-test("existing Calendar 15-column layout preserved",()=>assert.equal((html.match(/<thead>[\s\S]*?<\/thead>/)[0].match(/<th(?:\s|>)/g)||[]).length,15));
+test("Calendar has 16 aligned columns in the requested order",()=>{
+ const headers=[...html.match(/<thead>[\s\S]*?<\/thead>/)[0].matchAll(/<th(?:\s[^>]*)?>([\s\S]*?)<\/th>/g)].map(m=>m[1].replace(/<br\s*\/?\s*>/gi," "));
+ assert.equal(headers.length,16);
+ assert.deepEqual(headers.slice(8,14),["Other Forecasts","Release Final","Revised Actual","PSD AI Forecast","Forecast Accuracy","Relevant Assets"]);
+ const cols=[...html.match(/<colgroup>[\s\S]*?<\/colgroup>/)[0].matchAll(/<col class="([^"]+)">/g)].map(m=>m[1]);
+ assert.equal(cols.length,16);
+ assert.deepEqual(cols.slice(8,14),["ec-col-api-forecast","ec-col-actual","ec-col-revised","ec-col-ai-forecast","ec-col-forecast-accuracy","ec-col-assets"]);
+ assert.equal([...html.matchAll(/colspan="16"/g)].length,3);assert.ok(!html.includes('colspan="15"'));
+ const row=html.slice(html.indexOf('<tr class="${d && !eventUpcoming'),html.indexOf('</tr>`;',html.indexOf('<tr class="${d && !eventUpcoming')));
+ assert.equal([...row.matchAll(/<td(?:\s|>)/g)].length,16);
+ const order=["CalendarData.apiForecast(e)","actualClass(e)","CalendarData.revisedActual(e)","formatAiForecast(aiValue)","Forecast accuracy calculation not yet configured","ec-assets-cell"].map(x=>row.indexOf(x));
+ assert.ok(order.every((x,i)=>x>=0&&(i===0||x>order[i-1])));
+});
 test("clean forecast display retains research disclosure",()=>{assert.ok(!html.includes("ec-experimental-indicator"));assert.ok(html.includes("Research AI Forecast"));assert.ok(watch.includes("Research AI Forecast"));assert.ok(html.includes("accuracy and source vintage are not certified"));assert.ok(watch.includes("accuracy is not certified"));});
  test("forecast display uses three decimals without modifying source values",()=>{for(const [v,out] of [[5.2016,"5.202"],[0.4132,"0.413"],[0,"0.000"],[-1.2349,"-1.235"],["3.6","3.600"],[1398000,"1398000.000"],[null,"—"],[undefined,"—"],["","—"]])assert.equal(C.formatAiForecast(v),out);const e=read();assert.equal(C.formatAiForecast(C.experimentalAiPrediction(e)),"12.500");assert.equal(C.experimentalAiPrediction(e),12.5);assert.equal(C.aiPrediction(e),null);});
 test("versioned assets invalidate prior JavaScript cache",()=>{assert.ok(html.includes("calendar-data-v5.js?v=6-forecast-display"));
@@ -54,4 +66,39 @@ test("standalone and inline JavaScript parses",()=>{new vm.Script(source);new vm
  for(const s of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi))
   if(s[1].trim()&&!/application\/ld\+json/i.test(s[0].split(">")[0]))new vm.Script(s[1]);
 });
+
+function extract(name){
+ const found=html.match(new RegExp("    function "+name+"\\([^\\n]*?\\)\\{[\\s\\S]*?\\n    \\}"));
+ assert.ok(found,"Missing "+name);return found[0];
+}
+const csvContext={CalendarData:C,eventDayKey:e=>e.day};
+vm.runInNewContext(["feedText","suppliedAssets","relevantAssets","rawScheduledTime","psdidDateOnly","csvEscape","calendarCsvRows"].map(name=>{
+ // Single-line helpers are extracted separately.
+ if(name==="psdidDateOnly")return 'function psdidDateOnly(e){return e?.time_mode==="date_only";}';
+ return extract(name);
+}).join("\n")+"\nthis.csv=calendarCsvRows;this.escape=csvEscape;",csvContext);
+const csv=rows=>JSON.parse(JSON.stringify(csvContext.csv(rows)));
+test("CSV exports the displayed research forecast at full precision and blank accuracy",()=>{
+ const e=read({...event,relevant_assets:["USD","Gold"]},[{...prediction,value:12.54321}]);
+ const [headers,row]=csv([e]);const fields=Object.fromEntries(headers.map((k,i)=>[k,row[i]]));
+ assert.deepEqual(headers.slice(12,18),["Other Forecasts","Release Final","Revised Actual","PSD AI Forecast","Forecast Accuracy","Relevant Assets"]);
+ assert.equal(fields["PSD AI Forecast"],"12.54321");
+ assert.equal(fields["Forecast Accuracy"],"");
+ assert.equal(fields["Relevant Assets"],"USD; Gold");
+ assert.equal(fields["Experimental AI Forecast"],"12.54321");
+ assert.equal(JSON.parse(fields["Raw Feed Record"]).ai_prediction,null);
+ assert.equal(row.length,headers.length);
+});
+test("CSV official zero has precedence, missing forecasts and accuracy remain empty",()=>{
+ const [headers,...rows]=csv([{...read(),ai_prediction:0},read(event,[]),read(event,[{...prediction,value:0}]),read({...event,actual:"2"})]);
+ const f=headers.indexOf("PSD AI Forecast"),a=headers.indexOf("Forecast Accuracy");
+ assert.deepEqual(rows.map(r=>r[f]),["0","","0",""]);
+ assert.ok(rows.every(r=>r[a]===""&&r.length===headers.length));
+});
+test("CSV handles commas, quotes and newlines without changing the original record",()=>{
+ const [headers,row]=csv([read({...event,name:'Payrolls, "final"\nrelease'})]);
+ const i=headers.indexOf("Name");assert.equal(csvContext.escape(row[i]),'"Payrolls, ""final""\nrelease"');
+ assert.equal(csvContext.escape(""),"");
+});
+
 console.log(n+" Kaggle V5 forecast integration tests PASS (offline only).");
