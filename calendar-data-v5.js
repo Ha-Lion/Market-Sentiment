@@ -19,18 +19,52 @@
   for(const k of ["previous","forecast","actual","revised_actual","ai_prediction"])if(r[k]!==null&&!(typeof r[k]==="number"&&Number.isFinite(r[k]))&&!(typeof r[k]==="string"&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(r[k])))throw Error("Invalid compact Calendar value");
   return {...r,id:"psdid-event:"+r.psdid+":"+r.event_id,series_id:"psdid:"+r.psdid,event:r.name,country_code:r.country,native_day:r.day,date:r.scheduled_at??r.day,time_mode:v3?r.time_mode:(r.scheduled_at===null?"date_only":"exact")};
  }
+ const PSD_KAGGLE_PREVIEW_CONTRACT="psd-kaggle-v5-research/1";
+ // Browser presentation only. No in-browser forecasting or independent source matching.
+ function attachExperimentalPreview(data,rows,now=Date.now()){
+  const candidates=data?.experimental_forecasts;
+  if(data?.experimental_forecast_contract!==PSD_KAGGLE_PREVIEW_CONTRACT||
+     !Array.isArray(candidates)||candidates.length>1000||data.provider_error)return rows;
+  const counts=new Map();
+  for(const e of rows){const id=String(e?.event_id||"");counts.set(id,(counts.get(id)||0)+1);}
+  const matches=new Map(),ambiguous=new Set();
+  for(const p of candidates){
+   if(!p||typeof p!=="object"||Array.isArray(p)||!/^[a-f0-9]{64}$/.test(p.event_id||"")||
+      !/^[A-Z]{2}[0-9]{3,8}$/.test(p.psdid||"")||
+      p.status!=="EXPERIMENTAL"||p.source!=="KAGGLE_V5_RESEARCH"||
+      !/^[a-f0-9]{64}$/.test(p.source_snapshot_sha256||"")||
+      typeof p.value!=="number"||!Number.isFinite(p.value)||
+      typeof p.modeled_unit!=="string"||!p.modeled_unit.trim())continue;
+   const cutoff=Date.parse(p.snapshot_cutoff_utc),release=Date.parse(p.scheduled_at);
+   if(!Number.isFinite(cutoff)||!Number.isFinite(release)||cutoff>=release||
+      cutoff>now+300000||now-cutoff>9*86400000||release<=now)continue;
+   if(matches.has(p.event_id)||ambiguous.has(p.event_id)){
+      matches.delete(p.event_id);ambiguous.add(p.event_id);
+   }else matches.set(p.event_id,p);
+  }
+  return rows.map(e=>{
+   const p=matches.get(e?.event_id);
+   if(!p||counts.get(e.event_id)!==1||p.psdid!==e.psdid||p.period!==e.reference||
+      p.unit!==(e.unit??null)||!e.scheduled_at||
+      Date.parse(p.scheduled_at)!==Date.parse(e.scheduled_at)||
+      (e.actual!==null&&e.actual!==undefined&&String(e.actual).trim()!=="")||
+      (e.ai_prediction!==null&&e.ai_prediction!==undefined&&String(e.ai_prediction).trim()!==""))return e;
+   return {...e,experimental_ai_prediction:p.value,experimental_ai_modeled_unit:p.modeled_unit};
+  });
+ }
  function normalizeEnvelope(data){
   if(!data||!Array.isArray(data.events))throw Error("Invalid Calendar feed");
   const explicit=data.delivery_contract==="psdid-compact-v3"?"v3":typeof data.delivery_contract==="string"&&/^psdid-compact-v[12]$/.test(data.delivery_contract);
-  return {...data,events:data.events.map(r=>normalizeRow(r,explicit))};
+  return {...data,events:attachExperimentalPreview(data,data.events.map(r=>normalizeRow(r,explicit)))};
  }
  const aiPrediction=r=>own(r??{},"ai_prediction")?r.ai_prediction:null;
+ const experimentalAiPrediction=r=>own(r??{},"experimental_ai_prediction")?r.experimental_ai_prediction:null;
  const revisedActual=r=>own(r??{},"revised_actual")?r.revised_actual:null;
  const apiForecast=r=>r?.forecast??null;
  function sameRows(a,b){if(a===b)return true;if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;return a.every((r,i)=>JSON.stringify(r)===JSON.stringify(b[i]));}
  function rawRecord(r){
   if(keys.every(k=>own(r,k))&&!own(r,"native_event")&&r.id==="psdid-event:"+r.psdid+":"+r.event_id&&r.event===r.name&&r.native_day===r.day){
-   const {id,series_id,event,country_code,native_day,date,time_mode,...raw}=r;return own(raw,"relevant_assets")?{...raw,time_mode}:raw;
+   const {id,series_id,event,country_code,native_day,date,time_mode,experimental_ai_prediction,experimental_ai_modeled_unit,...raw}=r;return own(raw,"relevant_assets")?{...raw,time_mode}:raw;
   }
   return r;
  }
@@ -38,7 +72,7 @@
  // alone: the server token must cover the requested view, coverage, metadata and forecasts.
  function conditionalVersion(data){
   const c=data?.conditional_refresh;
-  return data?.complete===true&&data?.partial!==true&&!data?.provider_error&&c?.supported===true&&typeof c.version==="string"&&c.version.length>0&&c.version.length<=256?c.version:null;
+  return (data?.experimental_forecast_contract!==PSD_KAGGLE_PREVIEW_CONTRACT||data?.experimental_forecast_included_in_version===true)&&data?.complete===true&&data?.partial!==true&&!data?.provider_error&&c?.supported===true&&typeof c.version==="string"&&c.version.length>0&&c.version.length<=256?c.version:null;
  }
  function acceptUnchanged(data,previous,viewKey,sentVersion){
   if(data?.not_modified!==true)return null;
@@ -76,5 +110,5 @@
  if(units.size>1)result.state="mixed_units";else if(conflicts)result.state="conflict";else if(bases.size>1)result.state="mixed_dates";else if(distinctDates<2)result.state=distinctDates===1?"single_date":"no_history";else result.constant=validPoints.every(p=>p.value===validPoints[0].value);
  return result;
 }
- root.PSDCalendarData=Object.freeze({BROWSER_REQUEST,historyTrend,conditionalVersion,acceptUnchanged,boundedStore,rememberHistory,historyTTL,FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,revisedActual,apiForecast,sameRows,rawRecord});
+ root.PSDCalendarData=Object.freeze({BROWSER_REQUEST,historyTrend,conditionalVersion,acceptUnchanged,boundedStore,rememberHistory,historyTTL,FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,experimentalAiPrediction,revisedActual,apiForecast,sameRows,rawRecord});
 })(typeof window!=="undefined"?window:globalThis);
