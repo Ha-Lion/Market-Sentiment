@@ -859,6 +859,18 @@
     white-space:normal!important;
   }
   .ec-page .ec-table td.ec-forecast-pending{text-align:center;}
+  /* Forecast accuracy: identical four accessible colors in light and dark modes. */
+  .ec-page .ec-accuracy-0{background:#166534!important;color:#fff!important;}
+  .ec-page .ec-accuracy-1{background:#bbf7d0!important;color:#14532d!important;}
+  .ec-page .ec-accuracy-2{background:#fef08a!important;color:#713f12!important;}
+  .ec-page .ec-accuracy-3{background:#fed7aa!important;color:#7c2d12!important;}
+  .ec-page .ec-table td.ec-accuracy-cell{text-align:center;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap!important;}
+  .ec-shell>.ec-accuracy-ribbon{flex:0 0 auto;display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:4px 9px;border-bottom:1px solid var(--ec-border);font-size:10px;}
+  .ec-accuracy-ribbon .ec-accuracy-heading{font-weight:700;}
+  .ec-accuracy-ribbon .ec-accuracy-count{display:inline-flex;align-items:center;gap:5px;padding:3px 7px;border-radius:4px;white-space:nowrap;}
+  .ec-accuracy-count strong{font-variant-numeric:tabular-nums;font-size:12px;}
+  .ec-accuracy-ribbon .ec-accuracy-note{color:var(--ec-muted);font-size:10px;}
+  @media(max-width:768px){.ec-shell>.ec-accuracy-ribbon{gap:4px;padding:4px 6px;}.ec-accuracy-ribbon .ec-accuracy-note{flex-basis:100%;}}
   /* Long country labels never force the narrow Country column to expand. */
   .ec-page .ec-table td.ec-country-cell{overflow:hidden;}
   .ec-page .ec-table td.ec-country-cell .ec-country{
@@ -1097,6 +1109,15 @@
         <div class="ec-stat"><span>Auto refresh</span><strong></strong><small id="last-updated">Not loaded</small></div>
       </div>
 
+      <section class="ec-accuracy-ribbon" aria-label="Year-to-date PSD AI forecast accuracy" title="Counts of unique published forecast and Release Final pairs, across all countries and calendar filters. Historical pre-release forecast vintage is not certified.">
+        <span class="ec-accuracy-heading">PSD AI Accuracy YTD <span id="forecast-ytd-year"></span></span>
+        <span class="ec-accuracy-count ec-accuracy-0" title="Relative error 0–5%">95–100% <strong id="forecast-ytd-0">—</strong></span>
+        <span class="ec-accuracy-count ec-accuracy-1" title="Relative error over 5–10%">90–&lt;95% <strong id="forecast-ytd-1">—</strong></span>
+        <span class="ec-accuracy-count ec-accuracy-2" title="Relative error over 10–15%">85–&lt;90% <strong id="forecast-ytd-2">—</strong></span>
+        <span class="ec-accuracy-count ec-accuracy-3" title="Relative error over 15–20%">80–&lt;85% <strong id="forecast-ytd-3">—</strong></span>
+        <span id="forecast-ytd-note" class="ec-accuracy-note" role="status">Waiting for published forecast/actual pairs</span>
+      </section>
+
       <div class="ec-table-wrap">
         <table class="ec-table">
           <colgroup>
@@ -1108,7 +1129,7 @@
           <thead>
             <tr>
               <th class="ec-heading-compact">Time</th><th class="ec-heading-compact">Frequency</th><th class="ec-heading-compact">Ctry</th><th class="ec-heading-compact">Category</th><th>Impact</th><th class="ec-event-heading">Event</th>
-              <th class="ec-heading-compact">Unit</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow" title="API forecast supplied through the Calendar feed">Other<br>Forecasts</th><th class="ec-heading-compact">Release<br>Final</th><th class="ec-heading-compact">Revised<br>Actual</th><th class="ec-heading-forecast-narrow" title="PSD AI forecasts may include unverified Kaggle research estimates; see value details">PSD AI<br>Forecast</th><th class="ec-heading-forecast-narrow" title="Forecast accuracy calculation not yet configured">Forecast<br>Accuracy</th><th class="ec-heading-compact">Relevant<br>Assets</th><th class="ec-history-column-heading">Historical Data</th><th>Actions</th>
+              <th class="ec-heading-compact">Unit</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow" title="API forecast supplied through the Calendar feed">Other<br>Forecasts</th><th class="ec-heading-compact">Release<br>Final</th><th class="ec-heading-compact">Revised<br>Actual</th><th class="ec-heading-forecast-narrow" title="PSD AI forecasts may include unverified Kaggle research estimates; see value details">PSD AI<br>Forecast</th><th class="ec-heading-forecast-narrow" title="100% minus absolute relative error against Release Final; published PSD AI forecasts only; vintage not certified">Forecast<br>Accuracy</th><th class="ec-heading-compact">Relevant<br>Assets</th><th class="ec-history-column-heading">Historical Data</th><th>Actions</th>
             </tr>
           </thead>
           <tbody id="calendar-body">
@@ -1213,7 +1234,7 @@
   <script src="glossary.js?v=1" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-client.js?v=20261211-calendar-cache" defer></script>
-  <script src="calendar-data-v5.js?v=6-forecast-display"></script>
+  <script src="calendar-data-v5.js?v=7-forecast-accuracy"></script>
 
   <script>
   (() => {
@@ -2101,6 +2122,7 @@
         const experimentalAi=CalendarData.experimentalAiPrediction(e);
         const showExperimental=officialAi==null&&experimentalAi!=null;
         const aiValue=showExperimental?experimentalAi:officialAi;
+        const accuracy=CalendarData.forecastAccuracy(e);
         html+=`
           <tr class="${d && !eventUpcoming(e,now)?'ec-past-row':''}" data-ec-row-key="event:${esc(eventUIKey(e))}">
             <td class="ec-time">${esc(eventTimeText(e))}</td>
@@ -2118,7 +2140,7 @@
             <td class="value ${actualClass(e)}"${economicValueLabel(e.actual,"Actual",e)}>${narrativeActualDetails(e)?`<button class="ec-report-detail-link" type="button" data-open-event="${esc(eventUIKey(e))}" aria-label="Open exact supplied value">Details</button>`:formatValue(e.actual)}</td>
             <td class="value"${economicValueLabel(CalendarData.revisedActual(e),"Revised Actual",e)}>${formatValue(CalendarData.revisedActual(e))}</td>
             <td class="value muted ec-forecast-pending"${economicValueLabel(aiValue,showExperimental?"Research AI Forecast":"PSD AI Forecast",e)}>${esc(CalendarData.formatAiForecast(aiValue))}</td>
-            <td class="value muted" title="Forecast accuracy calculation not yet configured">—</td>
+            <td class="value ec-accuracy-cell ${accuracy&&accuracy.band>=0?"ec-accuracy-"+accuracy.band:"muted"}" title="${accuracy?(Number.isFinite(accuracy.error)?"Absolute relative error: "+accuracy.error.toFixed(2)+"%":"Nonzero forecast against zero actual: scored 0%")+" | Published forecast; vintage not certified":"Awaiting a published numeric PSD AI forecast and Release Final"}">${esc(CalendarData.formatForecastAccuracy(e)||"—")}</td>
             <td class="ec-assets-cell"><div class="ec-assets">${assets.map(a=>`<span class="ec-chip">${esc(a)}</span>`).join("")||'<span class="muted" title="No authoritative relevant-asset mapping supplied">—</span>'}</div></td>
             <td class="ec-history-cell"><span class="ec-spark-empty" data-spark-event="${esc(eventUIKey(e))}">…</span></td>
             <td class="ec-actions-cell">
@@ -2732,8 +2754,8 @@
       return {start:shift(range.start,-1),end:shift(range.end,1)};
     }
 
-    async function fetchFeedRange(range,countries,signal,timeoutMs=FEED_REQUEST_TIMEOUT_MS,conditional=null){
-      const requestRange=feedDateWindow(range);
+    async function fetchFeedRange(range,countries,signal,timeoutMs=FEED_REQUEST_TIMEOUT_MS,conditional=null,exactNativeRange=false){
+      const requestRange=exactNativeRange?range:feedDateWindow(range);
       // Bound every fetch, including JSON reading; distinguish a timed-out request
       // from a user/view change so retries are not accidentally suppressed.
       const controller=new AbortController();
@@ -2772,6 +2794,42 @@
         clearTimeout(timer);
         signal?.removeEventListener("abort",onAbort);
       }
+    }
+
+    // Independent, low-frequency YTD request: never hold up the live table or
+    // pretend that the selected date range is the full year. Native days use UTC year.
+    const FORECAST_YTD_REFRESH_MS=10*60*1000;
+    let forecastYtdRequest=null,forecastYtdLastAttempt=0,forecastYtdYear="",forecastYtdResult=null;
+    function resetForecastYtdRequest(){
+      if(forecastYtdRequest){forecastYtdRequest.abort();forecastYtdRequest=null;forecastYtdLastAttempt=0;}
+    }
+    function paintForecastYtd(result,note){
+      for(let i=0;i<4;i++)document.getElementById("forecast-ytd-"+i).textContent=result?String(result.bands[i]):"—";
+      document.getElementById("forecast-ytd-note").textContent=note;
+    }
+    async function refreshForecastYtd(force=false){
+      if(calendarStopped||document.hidden||navigator.onLine===false)return;
+      const today=new Date().toISOString().slice(0,10),year=today.slice(0,4),start=year+"-01-01";
+      if(forecastYtdYear!==year){
+        resetForecastYtdRequest();forecastYtdYear=year;forecastYtdResult=null;forecastYtdLastAttempt=0;
+        document.getElementById("forecast-ytd-year").textContent=year;
+        paintForecastYtd(null,"Loading published forecast/actual pairs");
+      }
+      if(forecastYtdRequest||(!force&&Date.now()-forecastYtdLastAttempt<FORECAST_YTD_REFRESH_MS))return;
+      const controller=new AbortController();forecastYtdRequest=controller;forecastYtdLastAttempt=Date.now();
+      try{
+        const data=await fetchFeedRange({start,end:today},["EU","WW",...ALL_COUNTRY_CODES],controller.signal,FEED_REQUEST_TIMEOUT_MS,null,true);
+        if(forecastYtdRequest!==controller||controller.signal.aborted)return;
+        if(calendarFeedPartial(data))throw Error("Incomplete YTD Calendar coverage");
+        const result=CalendarData.forecastYtdSummary(data.events,start,today);
+        forecastYtdResult=result;
+        paintForecastYtd(result,(result.total?result.total+" evaluated · "+result.below+" below 80%":"No published forecast/actual pairs")+" · "+result.unscored+" unscored"+(result.conflicts?" ("+result.conflicts+" conflicting IDs)":"")+" · vintage not certified");
+      }catch(err){
+        if(forecastYtdRequest===controller&&!controller.signal.aborted){
+          paintForecastYtd(forecastYtdResult,forecastYtdResult?"YTD refresh unavailable · previous counts shown":"YTD coverage unavailable");
+          console.warn("[Forecast YTD]",String(err));
+        }
+      }finally{if(forecastYtdRequest===controller)forecastYtdRequest=null;}
     }
 
     // A single, coherent snapshot controller. Cache is scoped to the exact query;
@@ -2871,6 +2929,7 @@
           activeCalendarRequest=null;
           scheduleCalendarPoll();
           pumpSparklineQueue();
+          void refreshForecastYtd();
         }
       }
     }
@@ -2899,6 +2958,7 @@
       return request.promise;
     }
     function pauseCalendarPolling(){
+      resetForecastYtdRequest();
       clearCalendarPoll();
       if(activeCalendarRequest){const request=activeCalendarRequest;activeCalendarRequest=null;request.controller.abort();}
     }
@@ -3589,7 +3649,7 @@
     // source JSON for lossless diagnostics. Do not guess missing values.
     function calendarCsvRows(rows){
       const lines=[["PSDID","Name","Country","Unit","Frequency","Importance","Category","Release Date","Scheduled Release Time","Actual Received Time","Reference Period","Previous","Other Forecasts","Release Final","Revised Actual","PSD AI Forecast","Forecast Accuracy","Relevant Assets","Experimental AI Forecast","Event ID","Release Status","Raw Feed Record"]];
-      for(const e of rows)lines.push([e.psdid,e.event,e.country,e.unit,e.frequency,e.importance,e.category,e.native_day??e.day??eventDayKey(e),rawScheduledTime(e),e.received_at,e.reference,e.previous,CalendarData.apiForecast(e),e.actual,CalendarData.revisedActual(e),CalendarData.aiPrediction(e)??CalendarData.experimentalAiPrediction(e),"",relevantAssets(e).join("; "),CalendarData.experimentalAiPrediction(e),e.event_id??e.id,e.status,JSON.stringify(CalendarData.rawRecord(e))].map(feedText));
+      for(const e of rows)lines.push([e.psdid,e.event,e.country,e.unit,e.frequency,e.importance,e.category,e.native_day??e.day??eventDayKey(e),rawScheduledTime(e),e.received_at,e.reference,e.previous,CalendarData.apiForecast(e),e.actual,CalendarData.revisedActual(e),CalendarData.aiPrediction(e)??CalendarData.experimentalAiPrediction(e),CalendarData.formatForecastAccuracy(e),relevantAssets(e).join("; "),CalendarData.experimentalAiPrediction(e),e.event_id??e.id,e.status,JSON.stringify(CalendarData.rawRecord(e))].map(feedText));
       return lines;
     }
     function exportVisibleCSV(){
@@ -3638,7 +3698,7 @@
       }
     }
 
-    const refresh=()=>loadFeed(true);
+    const refresh=()=>loadFeed(true).finally(()=>refreshForecastYtd(true));
     document.getElementById("refresh-btn").addEventListener("click",refresh);
 
     countdownTimer=setInterval(updateCountdown,30000);

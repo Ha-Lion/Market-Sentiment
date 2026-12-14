@@ -63,6 +63,44 @@
   if(v==null||String(v).trim()==="")return "—";
   const n=Number(v);return Number.isFinite(n)?n.toFixed(3):String(v);
  };
+ // Presentation metric only: compare the explicit published AI forecast to Release Final.
+ // A research preview is not a retained pre-release forecast and must never be scored.
+ function numericForecastValue(value){
+  if(typeof value==="number")return Number.isFinite(value)?value:null;
+  if(typeof value!=="string"||!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()))return null;
+  const n=Number(value);return Number.isFinite(n)?n:null;
+ }
+ function forecastAccuracy(event){
+  const actual=numericForecastValue(event?.actual),forecast=numericForecastValue(aiPrediction(event));
+  if(actual===null||forecast===null)return null;
+  // Relative error is undefined for a nonzero forecast against zero. Explicit
+  // scoring convention: exact zero/zero = 100%; otherwise zero actual = 0%.
+  const error=actual===0?(forecast===0?0:Infinity):Math.abs(forecast-actual)/Math.abs(actual)*100;
+  const accuracy=Math.max(0,100-error);
+  const band=[5,10,15,20].findIndex(limit=>error<=limit+1e-9);
+  return {accuracy,error,band};
+ }
+ function formatForecastAccuracy(event){
+  const result=forecastAccuracy(event);return result?result.accuracy.toFixed(2)+"%":"";
+ }
+ function forecastYtdSummary(rows,start,end){
+  const records=new Map(),conflicts=new Set();
+  for(const event of rows){
+   const day=event?.native_day??event?.day;
+   if(typeof day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(day)||day<start||day>end)continue;
+   if(!/^[A-Z]{2}[0-9]{3,8}$/.test(event.psdid||"")||!/^[a-f0-9]{64}$/.test(event.event_id||""))continue;
+   const key=event.psdid+":"+event.event_id,score=forecastAccuracy(event);
+   const signature=JSON.stringify([day,event.unit??null,numericForecastValue(event.actual),numericForecastValue(aiPrediction(event))]);
+   if(records.has(key)&&records.get(key).signature!==signature)conflicts.add(key);
+   else if(!records.has(key))records.set(key,{signature,score});
+  }
+  const bands=[0,0,0,0];let total=0,below=0,unscored=0;
+  for(const [key,{score}] of records){
+   if(conflicts.has(key)||!score){unscored++;continue;}
+   total++;if(score.band<0)below++;else bands[score.band]++;
+  }
+  return {bands,total,below,unscored,conflicts:conflicts.size};
+ }
  const revisedActual=r=>own(r??{},"revised_actual")?r.revised_actual:null;
  const apiForecast=r=>r?.forecast??null;
  function sameRows(a,b){if(a===b)return true;if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;return a.every((r,i)=>JSON.stringify(r)===JSON.stringify(b[i]));}
@@ -114,5 +152,5 @@
  if(units.size>1)result.state="mixed_units";else if(conflicts)result.state="conflict";else if(bases.size>1)result.state="mixed_dates";else if(distinctDates<2)result.state=distinctDates===1?"single_date":"no_history";else result.constant=validPoints.every(p=>p.value===validPoints[0].value);
  return result;
 }
- root.PSDCalendarData=Object.freeze({BROWSER_REQUEST,historyTrend,conditionalVersion,acceptUnchanged,boundedStore,rememberHistory,historyTTL,FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,experimentalAiPrediction,formatAiForecast,revisedActual,apiForecast,sameRows,rawRecord});
+ root.PSDCalendarData=Object.freeze({BROWSER_REQUEST,forecastAccuracy,formatForecastAccuracy,forecastYtdSummary,historyTrend,conditionalVersion,acceptUnchanged,boundedStore,rememberHistory,historyTTL,FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,experimentalAiPrediction,formatAiForecast,revisedActual,apiForecast,sameRows,rawRecord});
 })(typeof window!=="undefined"?window:globalThis);
