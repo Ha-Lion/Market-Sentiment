@@ -46,9 +46,10 @@ test("research never changes native exported evidence",()=>{const raw=C.rawRecor
 test("conditional refresh requires forecast-aware version",()=>{const d={...payload(),conditional_refresh:{supported:true,version:"x"}};
  assert.equal(C.conditionalVersion(d),null);d.experimental_forecast_included_in_version=true;assert.equal(C.conditionalVersion(d),"x");});
 test("existing Calendar 15-column layout preserved",()=>assert.equal((html.match(/<thead>[\s\S]*?<\/thead>/)[0].match(/<th(?:\s|>)/g)||[]).length,15));
-test("both views label experimental values",()=>{assert.ok(html.includes("ec-experimental-indicator"));assert.ok(watch.includes("Experimental AI Forecast"));});
-test("versioned assets invalidate prior JavaScript cache",()=>{assert.ok(html.includes("calendar-data-v5.js?v=5-kaggle-v5"));
- assert.ok(panel.includes("calendar-data-v5.js?v=5-kaggle-v5"));assert.ok(panel.includes("watchlist-economic-events.js?v=7-kaggle-v5"));});
+test("clean forecast display retains research disclosure",()=>{assert.ok(!html.includes("ec-experimental-indicator"));assert.ok(html.includes("Research AI Forecast"));assert.ok(watch.includes("Research AI Forecast"));assert.ok(html.includes("accuracy and source vintage are not certified"));assert.ok(watch.includes("accuracy is not certified"));});
+ test("forecast display uses three decimals without modifying source values",()=>{for(const [v,out] of [[5.2016,"5.202"],[0.4132,"0.413"],[0,"0.000"],[-1.2349,"-1.235"],["3.6","3.600"],[1398000,"1398000.000"],[null,"—"],[undefined,"—"],["","—"]])assert.equal(C.formatAiForecast(v),out);const e=read();assert.equal(C.formatAiForecast(C.experimentalAiPrediction(e)),"12.500");assert.equal(C.experimentalAiPrediction(e),12.5);assert.equal(C.aiPrediction(e),null);});
+test("versioned assets invalidate prior JavaScript cache",()=>{assert.ok(html.includes("calendar-data-v5.js?v=6-forecast-display"));
+ assert.ok(panel.includes("calendar-data-v5.js?v=6-forecast-display"));assert.ok(panel.includes("watchlist-economic-events.js?v=8-forecast-display"));});
 test("standalone and inline JavaScript parses",()=>{new vm.Script(source);new vm.Script(watch);
  for(const s of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi))
   if(s[1].trim()&&!/application\/ld\+json/i.test(s[0].split(">")[0]))new vm.Script(s[1]);
