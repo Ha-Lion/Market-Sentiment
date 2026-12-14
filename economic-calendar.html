@@ -55,10 +55,6 @@
 </style>
 
   
-<style id="ec-experimental-kaggle-preview">
-  .ec-experimental-indicator{display:block;margin-top:2px;color:#735200;font-size:9px;line-height:1.2;font-weight:850}
-  body.dark-mode .ec-experimental-indicator{color:#ffe4a3}
-</style>
 <style id="ec-contrast-and-dayrows">
   /* Maintain readable body text without overriding semantic signal colors. */
   body:not(.dark-mode) .ec-page{color:#000;}
@@ -1112,7 +1108,7 @@
           <thead>
             <tr>
               <th class="ec-heading-compact">Time</th><th class="ec-heading-compact">Frequency</th><th class="ec-heading-compact">Ctry</th><th class="ec-heading-compact">Category</th><th>Impact</th><th class="ec-event-heading">Event</th>
-              <th class="ec-heading-compact">Unit</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow" title="API forecast supplied through the Calendar feed">Other<br>Forecasts</th><th class="ec-heading-forecast-narrow" title="Verified Kaggle prediction linked to this Event ID">PSD AI<br>Forecast</th><th class="ec-heading-compact">Release<br>Final</th><th class="ec-heading-compact">Revised<br>Actual</th><th class="ec-heading-compact">Relevant<br>Assets</th><th class="ec-history-column-heading">Historical Data</th><th>Actions</th>
+              <th class="ec-heading-compact">Unit</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow" title="API forecast supplied through the Calendar feed">Other<br>Forecasts</th><th class="ec-heading-forecast-narrow" title="PSD AI forecasts may include unverified Kaggle research estimates; see value details">PSD AI<br>Forecast</th><th class="ec-heading-compact">Release<br>Final</th><th class="ec-heading-compact">Revised<br>Actual</th><th class="ec-heading-compact">Relevant<br>Assets</th><th class="ec-history-column-heading">Historical Data</th><th>Actions</th>
             </tr>
           </thead>
           <tbody id="calendar-body">
@@ -1217,7 +1213,7 @@
   <script src="glossary.js?v=1" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-client.js?v=20261211-calendar-cache" defer></script>
-  <script src="calendar-data-v5.js?v=5-kaggle-v5"></script>
+  <script src="calendar-data-v5.js?v=6-forecast-display"></script>
 
   <script>
   (() => {
@@ -2004,7 +2000,7 @@
       const provenance=field==="Previous"?event?.previous_provenance:field==="Actual"?event?.actual_provenance:null;
       const parts=[field+": "+displayFeedText(value)];
       if(field==="PSD AI Forecast"&&feedText(value)==="")parts.push("No verified Kaggle prediction supplied for this event");
-      if(field==="Experimental AI Forecast")parts.push("Kaggle V5 research estimate; accuracy and source vintage are not certified; not an official forecast");
+      if(field==="Research AI Forecast")parts.push("Kaggle V5 research estimate; accuracy and source vintage are not certified; not an official forecast");
       if(feedText(event?.unit)!=="")parts.push("Unit: "+feedText(event.unit));
       if(provenance)parts.push("Source provenance: "+feedText(provenance));
       if(event?.release_verification_status)parts.push("Verification: "+feedText(event.release_verification_status));
@@ -2119,7 +2115,7 @@
             <td class="ec-meta-cell">${formatValue(e.unit)}</td>
             <td class="value muted"${economicValueLabel(e.previous,"Previous",e)}>${formatValue(e.previous)}</td>
             <td class="value"${economicValueLabel(CalendarData.apiForecast(e),"Other Forecasts",e)}>${formatValue(CalendarData.apiForecast(e))}</td>
-            <td class="value muted ec-forecast-pending"${economicValueLabel(aiValue,showExperimental?"Experimental AI Forecast":"PSD AI Forecast",e)}>${formatValue(aiValue)}${showExperimental?'<span class="ec-experimental-indicator">Experimental</span>':""}</td>
+            <td class="value muted ec-forecast-pending"${economicValueLabel(aiValue,showExperimental?"Research AI Forecast":"PSD AI Forecast",e)}>${esc(CalendarData.formatAiForecast(aiValue))}</td>
             <td class="value ${actualClass(e)}"${economicValueLabel(e.actual,"Actual",e)}>${narrativeActualDetails(e)?`<button class="ec-report-detail-link" type="button" data-open-event="${esc(eventUIKey(e))}" aria-label="Open exact supplied value">Details</button>`:formatValue(e.actual)}</td>
             <td class="value"${economicValueLabel(CalendarData.revisedActual(e),"Revised Actual",e)}>${formatValue(CalendarData.revisedActual(e))}</td>
             <td class="ec-assets-cell"><div class="ec-assets">${assets.map(a=>`<span class="ec-chip">${esc(a)}</span>`).join("")||'<span class="muted" title="No authoritative relevant-asset mapping supplied">—</span>'}</div></td>
@@ -2649,7 +2645,7 @@
       document.getElementById("event-report-details").hidden=!fullReport;
       document.getElementById("event-report-highlights").textContent=fullReport;
       document.getElementById("event-modal-kpis").innerHTML=[
-        ["Release Final",fullReport?"Details":e.actual],["Other Forecasts",CalendarData.apiForecast(e)],[CalendarData.aiPrediction(e)==null&&CalendarData.experimentalAiPrediction(e)!=null?"Experimental AI Forecast":"PSD AI Forecast",CalendarData.aiPrediction(e)??CalendarData.experimentalAiPrediction(e)],["Previous",e.previous],["Revised Actual",CalendarData.revisedActual(e)],["Impact",impactLabel(e)]
+        ["Release Final",fullReport?"Details":e.actual],["Other Forecasts",CalendarData.apiForecast(e)],[CalendarData.aiPrediction(e)==null&&CalendarData.experimentalAiPrediction(e)!=null?"Research AI Forecast":"PSD AI Forecast",CalendarData.formatAiForecast(CalendarData.aiPrediction(e)??CalendarData.experimentalAiPrediction(e))],["Previous",e.previous],["Revised Actual",CalendarData.revisedActual(e)],["Impact",impactLabel(e)]
       ].map(([label,v])=>'<div class="ec-kpi"><span>'+esc(label)+'</span><strong>'+formatValue(v)+'</strong></div>').join("");
       document.getElementById("event-modal-context").innerHTML="<strong>"+esc(displayFeedText(e.country))+"</strong><br>"+formatValue(e.event_context)+(feedText(e.reference)!==""?"<br>Reference period: "+formatValue(e.reference):"");
       const details=[["PSDID",e.psdid],["Reference",e.reference],["Release date",e.native_day??e.day],["Currency",e.currency],["Unit",e.unit],["Scheduled time",rawScheduledTime(e)],["Actual received time",e.received_at],["Release status",e.status],["Source URL",e.source_url]];
