@@ -55,6 +55,10 @@
 </style>
 
   
+<style id="ec-kaggle-experimental-forecast">
+ .ec-experimental-label{display:block;font-size:9px;line-height:1.2;opacity:.85;font-weight:800;margin-top:3px;color:#765200}
+ body.dark-mode .ec-experimental-label{color:#ffe6a4}
+</style>
 <style id="ec-contrast-and-dayrows">
   /* Maintain readable body text without overriding semantic signal colors. */
   body:not(.dark-mode) .ec-page{color:#000;}
@@ -2000,6 +2004,7 @@
       const provenance=field==="Previous"?event?.previous_provenance:field==="Actual"?event?.actual_provenance:null;
       const parts=[field+": "+displayFeedText(value)];
       if(field==="PSD AI Forecast"&&feedText(value)==="")parts.push("No verified Kaggle prediction supplied for this event");
+      if(field==="Experimental AI Forecast")parts.push("Uncertified Kaggle research estimate; not an official or verified prediction");
       if(feedText(event?.unit)!=="")parts.push("Unit: "+feedText(event.unit));
       if(provenance)parts.push("Source provenance: "+feedText(provenance));
       if(event?.release_verification_status)parts.push("Verification: "+feedText(event.release_verification_status));
@@ -2096,6 +2101,9 @@
         }
         const impact=impactStyle(e);
         const c=displayCountry(e); const assets=relevantAssets(e);
+        const verifiedAi=CalendarData.aiPrediction(e),researchAi=CalendarData.experimentalAiPrediction(e);
+        const isResearchAi=(verifiedAi===null||verifiedAi===undefined)&&researchAi!==null;
+        const aiDisplayed=isResearchAi?researchAi:verifiedAi;
         html+=`
           <tr class="${d && !eventUpcoming(e,now)?'ec-past-row':''}" data-ec-row-key="event:${esc(eventUIKey(e))}">
             <td class="ec-time">${esc(eventTimeText(e))}</td>
@@ -2110,7 +2118,7 @@
             <td class="ec-meta-cell">${formatValue(e.unit)}</td>
             <td class="value muted"${economicValueLabel(e.previous,"Previous",e)}>${formatValue(e.previous)}</td>
             <td class="value"${economicValueLabel(CalendarData.apiForecast(e),"Other Forecasts",e)}>${formatValue(CalendarData.apiForecast(e))}</td>
-            <td class="value muted ec-forecast-pending"${economicValueLabel(CalendarData.aiPrediction(e),"PSD AI Forecast",e)}>${formatValue(CalendarData.aiPrediction(e))}</td>
+            <td class="value muted ec-forecast-pending"${economicValueLabel(aiDisplayed,isResearchAi?"Experimental AI Forecast":"PSD AI Forecast",e)}>${formatValue(aiDisplayed)}${isResearchAi?'<span class="ec-experimental-label">Experimental</span>':""}</td>
             <td class="value ${actualClass(e)}"${economicValueLabel(e.actual,"Actual",e)}>${narrativeActualDetails(e)?`<button class="ec-report-detail-link" type="button" data-open-event="${esc(eventUIKey(e))}" aria-label="Open exact supplied value">Details</button>`:formatValue(e.actual)}</td>
             <td class="value"${economicValueLabel(CalendarData.revisedActual(e),"Revised Actual",e)}>${formatValue(CalendarData.revisedActual(e))}</td>
             <td class="ec-assets-cell"><div class="ec-assets">${assets.map(a=>`<span class="ec-chip">${esc(a)}</span>`).join("")||'<span class="muted" title="No authoritative relevant-asset mapping supplied">—</span>'}</div></td>
@@ -2640,7 +2648,7 @@
       document.getElementById("event-report-details").hidden=!fullReport;
       document.getElementById("event-report-highlights").textContent=fullReport;
       document.getElementById("event-modal-kpis").innerHTML=[
-        ["Release Final",fullReport?"Details":e.actual],["Other Forecasts",CalendarData.apiForecast(e)],["PSD AI Forecast",CalendarData.aiPrediction(e)],["Previous",e.previous],["Revised Actual",CalendarData.revisedActual(e)],["Impact",impactLabel(e)]
+        ["Release Final",fullReport?"Details":e.actual],["Other Forecasts",CalendarData.apiForecast(e)],[CalendarData.aiPrediction(e)==null&&CalendarData.experimentalAiPrediction(e)!=null?"Experimental AI Forecast":"PSD AI Forecast",CalendarData.aiPrediction(e)??CalendarData.experimentalAiPrediction(e)],["Previous",e.previous],["Revised Actual",CalendarData.revisedActual(e)],["Impact",impactLabel(e)]
       ].map(([label,v])=>'<div class="ec-kpi"><span>'+esc(label)+'</span><strong>'+formatValue(v)+'</strong></div>').join("");
       document.getElementById("event-modal-context").innerHTML="<strong>"+esc(displayFeedText(e.country))+"</strong><br>"+formatValue(e.event_context)+(feedText(e.reference)!==""?"<br>Reference period: "+formatValue(e.reference):"");
       const details=[["PSDID",e.psdid],["Reference",e.reference],["Release date",e.native_day??e.day],["Currency",e.currency],["Unit",e.unit],["Scheduled time",rawScheduledTime(e)],["Actual received time",e.received_at],["Release status",e.status],["Source URL",e.source_url]];
