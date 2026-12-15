@@ -1,0 +1,81 @@
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const root=path.resolve(__dirname,".."),source=fs.readFileSync(path.join(root,"calendar-indicator-news.js"),"utf8"),html=fs.readFileSync(path.join(root,"economic-calendar.html"),"utf8");
+const C=new Function("window",source+";return window.PSDCalendarNews;")({});
+const now=Date.parse("2026-12-16T12:00:00Z");
+const event=(country_code="IT",name="HICP (MoM)",extra={})=>({country_code,event:name,scheduled_at:"2026-12-15T09:00:00Z",reference:"2026-11",...extra});
+const a=(title,i=1,extra={})=>({title,url:"https://example.test/"+i,published_at:"2026-12-14T10:00:00Z",canonical_source:"Fixture",...extra});
+const select=(e,rows)=>C.select(C.context(e),rows,now);
+const accepted=(e,title)=>{const x=select(e,[a(title)]);return x.direct.length+x.context.length;};
+let count=0;
+function test(name,fn){fn();count++;console.log("PASS",name);}
+test("All five screenshot headlines rejected for Italy HICP MoM",()=>{
+ const titles=["EUR/USD Price Forecast: Shrugs off weak Eurozone HICP data to extend recovery","EUR/USD Price Forecast: Soft Eurozone HICP data fails to halt recovery","EUR/USD Price Forecast: Extends recovery despite soft Eurozone HICP data","Euro steadies below 1.0900 as traders await Eurozone HICP inflation data","The role of refining costs and margins in HICP energy inflation"];
+ const x=select(event(),titles.map((t,i)=>a(t,i)));assert.equal(x.direct.length+x.context.length,0);
+});
+test("Country and indicator both mandatory; valid Italy article survives",()=>{
+ assert.equal(accepted(event(),"Italy HICP rises month on month"),1);
+ assert.equal(accepted(event(),"Italian harmonized index of consumer prices rises"),1);
+ for(const t of ["Eurozone HICP rises month on month","Germany HICP rises","Italy bond yields rise","Italy CPI rises","HICP rises","IT HICP rises","Italy and Germany HICP rise","Italy HICP energy inflation falls"])assert.equal(accepted(event(),t),0,t);
+});
+test("Frequency conflicts rejected; unknown frequency separated",()=>{
+ const x=select(event(),[a("Italy HICP rises year over year",1),a("Italy HICP rises MoM",2),a("Italian harmonised inflation falls",3),a("Italy HICP rises MoM and YoY",4)]);
+ assert.equal(x.direct.length,1);assert.equal(x.context.length,1);
+ assert.equal(accepted(event("US","GDP (QoQ)"),"US GDP rises year on year"),0);
+ assert.equal(accepted(event("US","GDP (QoQ)"),"US GDP rises quarter over quarter"),1);
+});
+test("Distinct indicators and subseries",()=>{
+ for(const [code,name,yes,no] of [
+ ["US","Core CPI (MoM)","US core CPI rises MoM","US CPI rises MoM"],
+ ["US","CPI (MoM)","US consumer price index rises MoM","US core CPI rises MoM"],
+ ["US","PPI (MoM)","US producer prices rise MoM","US CPI rises MoM"],
+ ["US","PPI Final (MoM)","US final PPI rises MoM","US flash PPI rises MoM"],
+ ["IN","WPI Food (YoY)","Indian WPI food rises YoY","India WPI rises YoY"],
+ ["DE","Industrial Production (MoM)","German industrial output rises MoM","German manufacturing production rises MoM"],
+ ["GB","Manufacturing PMI","British manufacturing PMI rises","British services PMI rises"],
+ ["JP","Tankan Small Manufacturing","Japan Tankan small manufacturing rises","Japan Tankan large manufacturing rises"],
+ ["CA","Wholesale Trade (MoM)","Canadian wholesale sales rise MoM","Canadian retail sales rise MoM"],
+ ["PL","Balance of Trade","Polish trade balance improves","Polish current account improves"]
+ ]){assert.equal(accepted(event(code,name),yes),1,yes);assert.equal(accepted(event(code,name),no),0,no);}
+});
+test("Country aliases, regions and ambiguous raw country codes",()=>{
+ for(const [code,name,title] of [["UK","CPI","British CPI rises"],["EU","HICP","Eurozone HICP rises"],["FI","Inflation Rate","Finnish inflation rate slows"],["BR","Retail Sales","Brazilian retail sales rise"],["AU","GDP","Australian GDP expands"],["KR","GDP","South Korean GDP expands"],["US","CPI","U.S. CPI rises"]])assert.equal(accepted(event(code,name),title),1,title);
+ assert.equal(accepted(event("EU","HICP"),"Italy HICP rises"),0);
+ assert.equal(accepted(event("IN","CPI"),"Markets wait in CPI report"),0);
+ assert.equal(accepted(event("IT","HICP"),"Will it move HICP?"),0);
+});
+test("Publication window, reference period, date-only event",()=>{
+ const e=event();for(const date of ["2026-11-01T10:00:00Z","2026-12-24T00:00:00Z","2026-12-17T00:00:00Z","bad",null,"2026-02-30"])assert.equal(select(e,[a("Italy HICP rises MoM",1,{published_at:date})]).direct.length,0,date);
+ assert.equal(accepted(e,"Italy HICP for October 2026 rises MoM"),0);
+ assert.equal(accepted(e,"Italy HICP for November 2026 rises MoM"),1);
+ assert.equal(select(event("IT","HICP (MoM)",{scheduled_at:null,day:"2026-12-15"}),[a("Italy HICP rises MoM")]).direct.length,1);
+ assert.equal(C.context(event("IT","HICP",{scheduled_at:"bad"})),null);
+});
+test("Unsafe links and missing identity fail closed",()=>{
+ for(const url of ["javascript:alert(1)","data:text/html,x","//example.test/a","https://user:pass@example.test/a",""])assert.equal(select(event(),[a("Italy HICP rises MoM",1,{url})]).direct.length,0);
+ assert.equal(C.context(event("ZZ","HICP")),null);assert.equal(C.context(event("IT","Speech")),null);
+});
+test("Dedup and bounded display",()=>{
+ const rows=[a("Italy HICP rises MoM sharply",1,{url:"https://www.example.test/a?utm_source=x"}),a("Italy HICP rises MoM sharply",2,{url:"https://example.test/a"}),a("Italy HICP rises MoM sharply",3),a("Italy HICP falls MoM unexpectedly",4)];
+ assert.equal(select(event(),rows).direct.length,2);
+ assert.equal(select(event(),Array.from({length:10},(_,i)=>a("Italy HICP MoM "+["apple","banana","cherry","date","fig","grape","kiwi","lemon","mango","pear"][i],i))).direct.length,5);
+});
+test("Bounded country/indicator queries; no category-only filler",()=>{
+ const q=C.queryPlan(C.context(event()));assert.ok(q[0].includes("Italy")&&q[0].includes("HICP"));assert.ok(q.length<=4);assert.ok(!q.some(x=>x==="Inflation & Prices"));
+});
+test("Integration and preserved baseline anchors",()=>{
+ assert.ok(html.includes('calendar-indicator-news.js?v=1'));assert.ok(html.includes('engine.search(ctx,'));
+ assert.ok(html.includes('cancelIndicatorNews();'));assert.ok(!html.includes('const fallbackTerms='));assert.ok(!html.includes('rows=rows.slice(0,5)'));
+ for(const s of ["calendar_event_reminders","forecast-ytd-0","ec-accuracy-cell","fetchEventHistory","loadMarketReaction","calendarCsvRows","reconcileCalendarRows"])assert.ok(html.includes(s),s);
+ for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi))if(m[1].trim()&&!/application\/ld\+json/i.test(m[0].split(">")[0]))new Function(m[1]);
+});
+(async()=>{
+ let calls=[];const ctx=C.context(event());
+ const result=await C.search(ctx,async body=>{calls.push(body);return [a("Eurozone HICP rises"),a("Italy HICP rises MoM",2)];},new AbortController().signal,now);
+ assert.equal(result.direct.length,1);assert.ok(calls.length<=4);assert.ok(calls.every(x=>x.limit===40&&x.action==="news"));count++;console.log("PASS bounded retrieval and reranking");
+ const partial=await C.search(ctx,async body=>{if(body.query.includes("Italy"))throw Error("mock outage");return [a("Italy HICP rises MoM")];},null,now);
+ assert.equal(partial.partial,true);assert.equal(partial.direct.length,1);count++;console.log("PASS partial archive failure");
+ await assert.rejects(C.search(ctx,async()=>{throw Error("mock outage");},null,now));count++;console.log("PASS all archive failures");
+ const controller=new AbortController();controller.abort();await assert.rejects(C.search(ctx,async()=>[],controller.signal,now));count++;console.log("PASS cancelled search");
+ console.log(count+" indicator news regression groups PASS (mocked archive, no live network).");
+})().catch(err=>{console.error(err);throw err;});
