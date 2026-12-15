@@ -64,7 +64,7 @@ test("Bounded country/indicator queries; no category-only filler",()=>{
  const q=C.queryPlan(C.context(event()));assert.ok(q[0].includes("Italy")&&q[0].includes("HICP"));assert.ok(q.length<=4);assert.ok(!q.some(x=>x==="Inflation & Prices"));
 });
 test("Integration and preserved baseline anchors",()=>{
- assert.ok(html.includes('calendar-indicator-news.js?v=3'));assert.ok(html.includes('engine.search(ctx,'));
+ assert.ok(html.includes('calendar-indicator-news.js?v=4'));assert.ok(html.includes('engine.search(ctx,'));
  assert.ok(html.includes('cancelIndicatorNews();'));assert.ok(!html.includes('const fallbackTerms='));assert.ok(!html.includes('rows=rows.slice(0,5)'));
  for(const s of ["calendar_event_reminders","forecast-ytd-0","ec-accuracy-cell","fetchEventHistory","loadMarketReaction","calendarCsvRows","reconcileCalendarRows"])assert.ok(html.includes(s),s);
  for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi))if(m[1].trim()&&!/application\/ld\+json/i.test(m[0].split(">")[0]))new Function(m[1]);
@@ -115,6 +115,16 @@ test("Conflicting reporting period, trading commentary and wrong country remain 
  assert.equal(r.direct.length+r.context.length+r.related.length+r.country.length,0);
 });
 
+
+test("Actual UK Retail Price identity and archived inflation context",()=>{
+ const e=event("UK","Retail Price (YoY)",{scheduled_at:"2026-12-16T07:00:00Z",reference:"2026-11"});
+ const ctx=C.context(e);assert.equal(ctx.known[0],"RPI");
+ const q=C.queryPlan(ctx);assert.ok(q.includes("UK RPI"));assert.ok(q.includes("UK inflation"));
+ const rows=[a("UK inflation forecast to hit 4.5% next year but OECD's economic growth outlook upgraded",1,{published_at:"2026-12-04T12:00:00Z",markets:["macro"]}),a("UK card spending rises 2.6% in November but trails 3.6% inflation as shoppers retreat",2,{published_at:"2026-12-08T12:00:00Z",markets:["macro"]}),a("France inflation eases in November",3,{markets:["macro"]})];
+ const r=select(e,rows);assert.equal(r.direct.length,0);assert.equal(r.related.length,2);assert.equal(r.country.length,0);
+ assert.equal(accepted(e,"UK RPI rises YoY"),1);assert.equal(accepted(e,"UK retail price index rises YoY"),1);
+});
+
 (async()=>{
  let calls=[];const ctx=C.context(event());
  const result=await C.search(ctx,async body=>{calls.push(body);return [a("Eurozone HICP rises"),a("Italy HICP rises MoM",2)];},new AbortController().signal,now);
@@ -125,5 +135,6 @@ test("Conflicting reporting period, trading commentary and wrong country remain 
  const controller=new AbortController();controller.abort();await assert.rejects(C.search(ctx,async()=>[],controller.signal,now));count++;console.log("PASS cancelled search");
  const fallback=await C.search(C.context(event("IT","HICP (YoY)")),async body=>{if(body.market==="macro")return [a("Italy Unemployment Rate Rises",9,{markets:["macro"]})];return [];},null,now);
  assert.equal(fallback.country.length,1);assert.equal(fallback.direct.length,0);count++;console.log("PASS bounded same-country fallback");
+ const ukCalls=[];await C.search(C.context(event("UK","Retail Price (YoY)")),async body=>{ukCalls.push(body);return [];},null,now);assert.ok(ukCalls.some(b=>b.market==="macro"&&b.query==="UK"));count++;console.log("PASS UK abbreviation in macro fallback");
  console.log(count+" indicator news regression groups PASS (mocked archive, no live network).");
 })().catch(err=>{console.error(err);throw err;});
