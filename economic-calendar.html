@@ -701,6 +701,7 @@
     .ec-big-chart-wrap{height:270px;border:1px solid var(--ec-border);border-radius:12px;padding:8px;background:var(--ec-card);}
     .ec-big-chart{width:100%;height:100%;}
     .ec-news-list{display:grid;gap:8px;}
+    .ec-news-context-heading{margin:8px 0 0;font-size:10px;font-weight:750;color:var(--ec-muted);line-height:1.3;}
     .ec-news-card{display:block;border:1px solid var(--ec-border);border-radius:10px;padding:9px;background:var(--ec-card);color:var(--ec-text);text-decoration:none;cursor:pointer;}
     .ec-news-card:hover{border-color:var(--ec-accent);background:var(--ec-soft);}
     .ec-news-card strong{display:block;font-size:11px;line-height:1.3;}
@@ -1218,7 +1219,7 @@
         </div>
 
         <aside class="ec-modal-side">
-          <h3>Related news</h3>
+          <h3>Indicator news</h3>
           <div id="event-related-news" class="ec-news-list">
             <div class="ec-detail-loading">Loading related news…</div>
           </div>
@@ -1240,6 +1241,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-client.js?v=20261211-calendar-cache" defer></script>
   <script src="calendar-data-v5.js?v=8-forecast-accuracy-archive"></script>
+  <script src="calendar-indicator-news.js?v=1"></script>
 
   <script>
   (() => {
@@ -2452,91 +2454,46 @@
       return new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",year:"numeric"}).format(d);
     }
 
+    // Single owner of the indicator-news request; closing/switching cancels it.
+    let activeIndicatorNewsRequest=null;
+    function cancelIndicatorNews(){
+      if(activeIndicatorNewsRequest){activeIndicatorNewsRequest.abort();activeIndicatorNewsRequest=null;}
+    }
     async function loadRelatedNews(e){
-      const generation=eventDetailSequence;
-      const isCurrent=()=>activeModalEvent===e&&eventDetailSequence===generation;
-      if(!isCurrent())return;
-      const host=document.getElementById("event-related-news");
-      host.innerHTML='<div class="ec-detail-loading">Loading related news…</div>';
-
-      if(!window.psdSupabase?.functions?.invoke){
-        host.innerHTML='<div class="ec-detail-loading">Related news is unavailable.</div>';
-        return;
-      }
-
-      const eventTerms=(e.event||e.category||"")
-        .replace(/\b(yoy|mom|qoq|index|rate|change|m\/m|y\/y)\b/gi," ")
-        .replace(/\s+/g," ")
-        .trim();
-
-      const c=displayCountry(e);
-      const fallbackTerms=[
-        classifyEvent(e),
-        e.category||"",
-        c.name||"",
-        c.code||""
-      ].filter(Boolean).join(" ").trim();
-
-      async function archiveSearch(q,limit=8){
-        if(!q) return [];
-        const {data,error}=await window.psdSupabase.functions.invoke("market-archive-search-v2",{
-          body:{action:"news",query:q,limit,offset:0}
-        });
-        if(error) throw error;
-        return Array.isArray(data?.data)?data.data:[];
-      }
-
+      cancelIndicatorNews();
+      const generation=eventDetailSequence,controller=new AbortController();
+      activeIndicatorNewsRequest=controller;
+      const isCurrent=()=>activeModalEvent===e&&eventDetailSequence===generation&&activeIndicatorNewsRequest===controller;
+      const host=document.getElementById("event-related-news"),engine=window.PSDCalendarNews;
+      const noResults=message=>'<div class="ec-detail-loading">'+esc(message)+'</div>';
+      const cards=rows=>rows.map(n=>'<a class="ec-news-card" href="'+esc(n.url)+'" target="_blank" rel="noopener noreferrer"><strong>'+esc(n.title)+'</strong><small>'+esc(n.source)+(n.published_at?' · '+esc(formatNewsDate(n.published_at)):'')+'</small></a>').join("");
+      let timer;
       try{
-        let rows=await archiveSearch(eventTerms,10);
         if(!isCurrent())return;
-
-        if(rows.length<3 && fallbackTerms){
-          const fallbackRows=await archiveSearch(fallbackTerms,10);
-          if(!isCurrent())return;
-          const seen=new Set(rows.map(x=>x.url||x.id||x.title));
-          for(const item of fallbackRows){
-            const key=item.url||item.id||item.title;
-            if(!seen.has(key)){
-              rows.push(item);
-              seen.add(key);
-            }
-            if(rows.length>=5) break;
-          }
-        }
-
-        rows=rows.slice(0,5);
+        host.innerHTML=noResults("Checking indicator-specific news…");
+        if(!engine||!window.psdSupabase?.functions?.invoke)throw Error("News archive unavailable");
+        const ctx=engine.context(e);
+        if(!ctx){host.innerHTML=noResults("No directly relevant articles found. Indicator identity or release date is insufficient for reliable matching.");return;}
+        const request=engine.search(ctx,async(body,signal)=>{
+          const {data,error}=await window.psdSupabase.functions.invoke("market-archive-search-v2",{body,signal});
+          if(error||!data?.ok||!Array.isArray(data.data))throw Error("Archive search failed");
+          return data.data;
+        },controller.signal);
+        const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("News search timed out"));},12000);});
+        const result=await Promise.race([request,timeout]);
         if(!isCurrent())return;
-
-        if(!rows.length){
-          host.innerHTML=`
-            <div class="ec-detail-loading">
-              No closely related archived article was found.<br>
-              <small>Showing event context instead.</small>
-            </div>
-            <div class="ec-news-card" role="note">
-              <strong>${esc(classifyEvent(e))} · ${esc(c.name||"Global")}</strong>
-              <small>${esc(glossaryFor(e).text)}</small>
-            </div>`;
-          return;
-        }
-
-        host.innerHTML=rows.map(n=>`
-          <a class="ec-news-card" href="${esc(n.url||"#")}" target="_blank" rel="noopener">
-            <strong>${esc(n.title||"Related news")}</strong>
-            <small>${esc(n.canonical_source||n.source||"")} ${n.published_at?`· ${esc(formatNewsDate(n.published_at))}`:""}</small>
-          </a>`).join("");
+        host.innerHTML=(result.direct.length?cards(result.direct):noResults("No directly relevant articles found."))+
+          (result.context.length?'<h4 class="ec-news-context-heading">Same indicator · frequency not specified</h4>'+cards(result.context):"")+
+          (result.partial?noResults("Some archive searches were unavailable; results may be incomplete."):"");
       }catch(err){
         if(!isCurrent())return;
-        console.warn("Related news load failed",err);
-        host.innerHTML=`
-          <div class="ec-detail-loading">Related news is temporarily unavailable.</div>
-          <div class="ec-news-card" role="note">
-            <strong>${esc(classifyEvent(e))} · ${esc(displayCountry(e).name||"Global")}</strong>
-            <small>${esc(glossaryFor(e).text)}</small>
-          </div>`;
+        host.innerHTML=noResults("Indicator news is temporarily unavailable.");
+        console.warn("Indicator news load failed",err);
+      }finally{
+        clearTimeout(timer);
+        if(activeIndicatorNewsRequest===controller)activeIndicatorNewsRequest=null;
       }
     }
-
 
     let activeEconomicGlossaryButton=null;
 
@@ -2724,6 +2681,7 @@
     }
     function closeEventModal(){
       eventDetailSequence++;
+      cancelIndicatorNews();
       if(activeReactionRequest){activeReactionRequest.abort();activeReactionRequest=null;}
       document.getElementById("event-modal-backdrop").classList.remove("open");
       document.getElementById("event-modal-backdrop").setAttribute("aria-hidden","true");
@@ -3793,13 +3751,14 @@
     if(window.psdSupabase)resolveCalendarSession();
 
     function cleanupCalendarRuntime(){
+      cancelIndicatorNews();
       calendarStopped=true;pauseCalendarPolling();
       clearInterval(zoneClockTimer);clearInterval(reminderButtonTimer);clearInterval(countdownTimer);
       if(sparklineHydrationTimer){clearTimeout(sparklineHydrationTimer);sparklineHydrationTimer=null;}
       if(sparklineObserver){sparklineObserver.disconnect();sparklineObserver=null;}
       sparklineResizeObserver?.disconnect();sparklineQueue.length=0;observedHistoryHosts.clear();visibleHistoryHosts.clear();
     }
-    window.addEventListener("pagehide",event=>{if(event.persisted)pauseCalendarPolling();else cleanupCalendarRuntime();});
+    window.addEventListener("pagehide",event=>{if(event.persisted){cancelIndicatorNews();pauseCalendarPolling();}else cleanupCalendarRuntime();});
     window.addEventListener("pageshow",event=>{if(event.persisted)resumeCalendarPolling();});
   })();
   </script>
