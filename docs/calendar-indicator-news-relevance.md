@@ -12,3 +12,5 @@ Run node tests/calendar-indicator-news.test.js plus existing calendar suites. Mo
 
 
 R7: Country-first retrieval and selection reuse the existing Contabo-backed archive API. Expanded country/central-bank aliases and indicator terminology; market/instrument classifications and relevance score are ranking hints only. No country inference from currency or asset tags. Reject explicit period, adjustment, preview and trading-commentary mismatches. No archive or database changes. Query count and candidate limits are unchanged; verified live coverage is separate from regression tests.
+
+R8: Exact release matches remain strict. Related topic articles with matching country are separately labeled; a different frequency or CPI/HICP series is never promoted to exact. If no topic article is found, at most three separately labeled other same-country macroeconomic articles may appear. Plain country + indicator searches precede bounded country-only macro searches. Country-only results require explicit country headline and macro classification; trading filler is excluded. Actual Contabo sample headlines form regression fixtures. No backend changes.

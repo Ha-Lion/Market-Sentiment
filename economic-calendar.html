@@ -1241,7 +1241,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-client.js?v=20261211-calendar-cache" defer></script>
   <script src="calendar-data-v5.js?v=8-forecast-accuracy-archive"></script>
-  <script src="calendar-indicator-news.js?v=2"></script>
+  <script src="calendar-indicator-news.js?v=3"></script>
 
   <script>
   (() => {
@@ -2473,17 +2473,19 @@
         host.innerHTML=noResults("Checking indicator-specific news…");
         if(!engine||!window.psdSupabase?.functions?.invoke)throw Error("News archive unavailable");
         const ctx=engine.context(e);
-        if(!ctx){host.innerHTML=noResults("No directly relevant articles found. Indicator identity or release date is insufficient for reliable matching.");return;}
+        if(!ctx){host.innerHTML=noResults("No news available: indicator identity or release date is insufficient.");return;}
         const request=engine.search(ctx,async(body,signal)=>{
           const {data,error}=await window.psdSupabase.functions.invoke("market-archive-search-v2",{body,signal});
           if(error||!data?.ok||!Array.isArray(data.data))throw Error("Archive search failed");
           return data.data;
         },controller.signal);
-        const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("News search timed out"));},12000);});
+        const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("News search timed out"));},18000);});
         const result=await Promise.race([request,timeout]);
         if(!isCurrent())return;
-        host.innerHTML=(result.direct.length?cards(result.direct):noResults("No directly relevant articles found."))+
+        host.innerHTML=(result.direct.length?cards(result.direct):noResults("No exact release match found."))+
           (result.context.length?'<h4 class="ec-news-context-heading">Same indicator · specification not confirmed</h4>'+cards(result.context):"")+
+          (result.related.length?'<h4 class="ec-news-context-heading">Related indicator news · same country, not an exact release match</h4>'+cards(result.related):"")+
+          (result.country.length?'<h4 class="ec-news-context-heading">Other economic news · same country, different indicator</h4>'+cards(result.country):"")+
           (result.partial?noResults("Some archive searches were unavailable; results may be incomplete."):"");
       }catch(err){
         if(!isCurrent())return;

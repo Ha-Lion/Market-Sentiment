@@ -64,7 +64,7 @@ test("Bounded country/indicator queries; no category-only filler",()=>{
  const q=C.queryPlan(C.context(event()));assert.ok(q[0].includes("Italy")&&q[0].includes("HICP"));assert.ok(q.length<=4);assert.ok(!q.some(x=>x==="Inflation & Prices"));
 });
 test("Integration and preserved baseline anchors",()=>{
- assert.ok(html.includes('calendar-indicator-news.js?v=2'));assert.ok(html.includes('engine.search(ctx,'));
+ assert.ok(html.includes('calendar-indicator-news.js?v=3'));assert.ok(html.includes('engine.search(ctx,'));
  assert.ok(html.includes('cancelIndicatorNews();'));assert.ok(!html.includes('const fallbackTerms='));assert.ok(!html.includes('rows=rows.slice(0,5)'));
  for(const s of ["calendar_event_reminders","forecast-ytd-0","ec-accuracy-cell","fetchEventHistory","loadMarketReaction","calendarCsvRows","reconcileCalendarRows"])assert.ok(html.includes(s),s);
  for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi))if(m[1].trim()&&!/application\/ld\+json/i.test(m[0].split(">")[0]))new Function(m[1]);
@@ -98,6 +98,23 @@ test("Country-bound queries and archive metadata do not override geography",()=>
  assert.equal(select(e,[a("Canada CPI rises YoY",1,{markets:["general"],instruments:["General Market"],relevance_score:0})]).direct.length,1);
 });
 
+
+test("Real Canadian CPI headlines remain visible for NSA MoM without false exact match",()=>{
+ const e=event("CA","CPI (NSA) (MoM)",{scheduled_at:"2026-12-14T13:30:00Z"});
+ const rows=[a("Canada November CPI 2.4% y/y vs 2.6% expected",1,{markets:["macro"],instruments:["General Market"],relevance_score:3}),a("Breaking: Canada headline CPI rose by 2.4% YoY in November",2,{markets:["macro"]}),a("US CPI rises MoM",3,{markets:["macro"]}),a("Canadian Stock Market Today: TSX Futures Edge Up As Traders Focus On CPI Data",4,{markets:["macro","stocks"]})];
+ const r=select(e,rows);assert.equal(r.direct.length,0);assert.equal(r.context.length,0);assert.equal(r.related.length,2);assert.equal(r.country.length,0);
+});
+test("Italian HICP has separate economic context but never Eurozone substitution",()=>{
+ const rows=[a("Italy Unemployment Rate (Oct) Rises to 6.5%, EUR Pairs in Focus",1,{published_at:"2026-12-02T10:00:00Z",markets:["macro"]}),a("Eurozone HICP rises YoY",2,{markets:["macro"]}),a("Italian stock market today: stocks rally",3,{markets:["stocks"]})];
+ const r=select(event("IT","HICP (YoY)"),rows);
+ assert.equal(r.direct.length+r.context.length+r.related.length,0);assert.equal(r.country.length,1);
+ assert.ok(r.country[0].title.startsWith("Italy"));
+});
+test("Conflicting reporting period, trading commentary and wrong country remain excluded from related",()=>{
+ const r=select(event("IT","HICP (YoY)"),[a("German HICP rises YoY",1),a("Italy HICP falls in October 2026 YoY",2),a("EUR/USD Price Forecast: Italy HICP falls YoY",3)]);
+ assert.equal(r.direct.length+r.context.length+r.related.length+r.country.length,0);
+});
+
 (async()=>{
  let calls=[];const ctx=C.context(event());
  const result=await C.search(ctx,async body=>{calls.push(body);return [a("Eurozone HICP rises"),a("Italy HICP rises MoM",2)];},new AbortController().signal,now);
@@ -106,5 +123,7 @@ test("Country-bound queries and archive metadata do not override geography",()=>
  assert.equal(partial.partial,true);assert.equal(partial.direct.length,1);count++;console.log("PASS partial archive failure");
  await assert.rejects(C.search(ctx,async()=>{throw Error("mock outage");},null,now));count++;console.log("PASS all archive failures");
  const controller=new AbortController();controller.abort();await assert.rejects(C.search(ctx,async()=>[],controller.signal,now));count++;console.log("PASS cancelled search");
+ const fallback=await C.search(C.context(event("IT","HICP (YoY)")),async body=>{if(body.market==="macro")return [a("Italy Unemployment Rate Rises",9,{markets:["macro"]})];return [];},null,now);
+ assert.equal(fallback.country.length,1);assert.equal(fallback.direct.length,0);count++;console.log("PASS bounded same-country fallback");
  console.log(count+" indicator news regression groups PASS (mocked archive, no live network).");
 })().catch(err=>{console.error(err);throw err;});
