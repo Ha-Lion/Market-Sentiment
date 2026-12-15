@@ -92,18 +92,26 @@ function context(e){
  }
  return {code,title,base,known,wanted,qset,extras,release,reference:String(e?.reference??"")};
 }
+function topicTerms(ctx){
+ const key=ctx.known[0];
+ if(["CPI","HICP","inflation rate","CPIH","CPIF","RPI"].includes(key))return ["inflation","CPI","HICP","consumer prices","consumer price index","harmonized inflation","harmonised inflation"];
+ if(key.startsWith("Tankan"))return ["Tankan"];
+ return ctx.known;
+}
 function queryPlan(ctx){
  if(!ctx)return [];
  const country=primary(ctx.code),all=names.get(ctx.code)||[];
- const alt=all.find(x=>x!==country&&norm(x).length>3),family=ctx.known[0],expanded=ctx.known.find(x=>x!==family);
- const quote=x=>'"'+String(x).replace(/["\\]/g," ")+'"';
- const term=(g,n)=>quote(g)+" "+quote(n);
- const institutional=all.filter(x=>(issuerAliases[ctx.code]||[]).includes(x));
- const geography=[...new Set([...all,ctx.code==="GB"?"UK":ctx.code==="US"?"US":""])].filter(Boolean);
- const aliasQuery=geography.slice(0,9).map(g=>term(g,family)).join(" OR ");
- const expandedQuery=expanded?geography.slice(0,6).map(g=>term(g,expanded)).join(" OR "):null;
- const rateQuery=ctx.known[0]==="interest rate decision"&&institutional.length?institutional.slice(0,5).map(g=>term(g,"rate")).join(" OR "):null;
- return [...new Map([term(country,ctx.base),alt&&term(alt,family),rateQuery||expandedQuery,aliasQuery].filter(Boolean).map(x=>[x,x])).values()].slice(0,4);
+ const alt=all.find(x=>x!==country&&norm(x).length>3);
+ const issuer=(issuerAliases[ctx.code]||[])[1]||(issuerAliases[ctx.code]||[])[0];
+ const family=ctx.known[0],terms=topicTerms(ctx);
+ const unique=xs=>[...new Set(xs.filter(Boolean))];
+ // Plain country + topic queries work with the existing archive search. Never
+ // require every qualifier in the search string; validate qualifiers after retrieval.
+ const primaryTerm=family.startsWith("Tankan")?"Tankan":family==="interest rate decision"?"rate":family;
+ const alternative=terms.find(x=>x!==primaryTerm)||ctx.known[1]||primaryTerm;
+ const group=unique([country,alt,issuer,ctx.code==="GB"?"UK":ctx.code==="US"?"US":null]);
+ const broad=group.slice(0,5).flatMap(g=>terms.slice(0,3).map(n=>g+" "+n)).join(" OR ");
+ return unique([country+" "+primaryTerm,alt&&alt+" "+primaryTerm,country+" "+alternative,issuer?issuer+" "+primaryTerm:broad]).slice(0,4);
 }
 function link(v){
  try{const u=new URL(String(v??""));if(!["https:","http:"].includes(u.protocol)||!u.hostname||u.username||u.password)return null;const href=u.href;u.hash="";for(const k of [...u.searchParams.keys()])if(/^utm_/i.test(k)||/^(fbclid|gclid|mc_cid|mc_eid)$/i.test(k))u.searchParams.delete(k);u.searchParams.sort();u.hostname=u.hostname.replace(/^www\./i,"");u.protocol="https:";u.pathname=u.pathname.replace(/\/+$/,"")||"/";return {href,key:u.href};}catch{return null;}
@@ -173,11 +181,44 @@ function similar(a,b){
  const x=new Set(a.split(" ")),y=new Set(b.split(" "));if(Math.min(x.size,y.size)<5)return false;
  const overlap=[...x].filter(v=>y.has(v)).length;return overlap/(x.size+y.size-overlap)>=0.85;
 }
+// Separate context is never called an exact indicator release. It must still
+// have a verified country in the headline, and cannot be unrelated trading filler.
+const ECONOMIC=/\b(?:inflation|consumer prices?|producer prices?|CPI|HICP|PPI|GDP|gross domestic product|unemployment|jobless|payrolls?|employment|PMI|retail sales?|industrial (?:output|production)|manufacturing (?:output|production)|trade balance|trade deficit|trade surplus|exports|imports|interest rate decision|policy rate|economic growth|economy|economic outlook|Tankan|business confidence|consumer confidence)\b/i;
+const MARKET_CONTEXT=/\b(?:price forecast|stock market today|market outlook|weekly outlook|trading outlook|futures edge|technical analysis|price target|technical indicator|focus turns to|focus on|traders|market wrap|crypto week ahead)\b/i;
+function relatedRank(ctx,item,now,countryOnly=false){
+ if(!ctx||!item||typeof item.title!=="string")return null;
+ const title=item.title.trim(),text=norm(title),url=link(item.url),pub=stamp(item.published_at);
+ if(!url||!Number.isFinite(pub)||pub>now||pub<ctx.release-14*DAY||pub>ctx.release+7*DAY)return null;
+ if(!geo(title,ctx.code)||codes.some(c=>c!==ctx.code&&c!=="WW"&&geo(title,c)))return null;
+ if(MARKET_CONTEXT.test(title))return null;
+ const rate=ctx.known[0]==="interest rate decision";
+ if(rate&&RATE_OTHER.test(title))return null;
+ const reaction=REACTION.exec(title);
+ // A headline whose main subject is a traded asset is not country economic news.
+ if(reaction&&reaction.index<Math.min(...[...(names.get(ctx.code)||[])].map(g=>title.toLowerCase().indexOf(g.toLowerCase())).filter(i=>i>=0),Infinity)&&(!rate||!RATE_ACTION.test(title)))return null;
+ const topic=topicTerms(ctx).some(p=>has(text,p));
+ if(referenceConflict(title,ctx.reference)&&topic)return null;
+ if(countryOnly){
+   if(topic||!Array.isArray(item.markets)||!item.markets.includes("macro")||!ECONOMIC.test(title))return null;
+ }else if(!topic)return null;
+ const proximity=Math.max(0,15-Math.abs(pub-ctx.release)/DAY);
+ const relevance=Number(item.relevance_score);
+ return {title,url:url.href,urlKey:url.key,titleKey:text,source:String(item.canonical_source??item.source??""),published_at:item.published_at,pub,direct:false,score:proximity+(Number.isFinite(relevance)?Math.min(10,Math.max(0,relevance))/10:0)};
+}
 function select(ctx,items,now=Date.now()){
  const ranked=(Array.isArray(items)?items:[]).map(x=>rank(ctx,x,now)).filter(Boolean).sort((a,b)=>Number(b.direct)-Number(a.direct)||b.score-a.score||b.pub-a.pub||a.title.localeCompare(b.title)||a.urlKey.localeCompare(b.urlKey));
  const selected=[];
  for(const item of ranked){if(selected.some(x=>x.urlKey===item.urlKey||similar(x.titleKey,item.titleKey)))continue;selected.push(item);if(selected.length===MAX_RESULTS)break;}
- return {direct:selected.filter(x=>x.direct),context:selected.filter(x=>!x.direct)};
+ const direct=selected.filter(x=>x.direct),context=selected.filter(x=>!x.direct);
+ const collect=(countryOnly,limit)=>{
+  const candidates=(Array.isArray(items)?items:[]).map(x=>relatedRank(ctx,x,now,countryOnly)).filter(Boolean).sort((a,b)=>b.score-a.score||b.pub-a.pub||a.title.localeCompare(b.title));
+  const out=[];
+  for(const item of candidates){if(selected.some(x=>x.urlKey===item.urlKey||similar(x.titleKey,item.titleKey)))continue;selected.push(item);out.push(item);if(out.length>=limit)break;}
+  return out;
+ };
+ const related=selected.length<MAX_RESULTS?collect(false,MAX_RESULTS-selected.length):[];
+ const country=direct.length+context.length+related.length===0?collect(true,3):[];
+ return {direct,context,related,country};
 }
 async function search(ctx,invoke,signal,now=Date.now()){
  const queries=queryPlan(ctx),items=[];let failures=0,successes=0;
@@ -189,7 +230,17 @@ async function search(ctx,invoke,signal,now=Date.now()){
   if(select(ctx,items,now).direct.length>=MAX_RESULTS)break;
  }
  if(queries.length&&!successes)throw Error("News archive unavailable");
- return {...select(ctx,items,now),partial:failures>0};
+ let result=select(ctx,items,now);
+ if(!result.direct.length&&!result.context.length&&!result.related.length){
+  // Only after the specific topic searches fail: separately labeled same-country macro news.
+  const country=primary(ctx.code),alt=(names.get(ctx.code)||[]).find(x=>x!==country&&norm(x).length>3);
+  const fallback=[...new Set([country,alt].filter(Boolean))];
+  const batch=await Promise.allSettled(fallback.map(query=>Promise.resolve().then(()=>invoke({action:"news",query,market:"macro",instrument:"all",source:"all",limit:MAX_CANDIDATES,offset:0},signal))));
+  for(const r of batch){if(r.status==="fulfilled"&&Array.isArray(r.value))items.push(...r.value.slice(0,MAX_CANDIDATES));else failures++;}
+  if(signal?.aborted)throw Error("News request cancelled");
+  result=select(ctx,items,now);
+ }
+ return {...result,partial:failures>0};
 }
 root.PSDCalendarNews=Object.freeze({context,queryPlan,select,search});
 })(typeof window!=="undefined"?window:globalThis);
