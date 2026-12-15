@@ -64,11 +64,40 @@ test("Bounded country/indicator queries; no category-only filler",()=>{
  const q=C.queryPlan(C.context(event()));assert.ok(q[0].includes("Italy")&&q[0].includes("HICP"));assert.ok(q.length<=4);assert.ok(!q.some(x=>x==="Inflation & Prices"));
 });
 test("Integration and preserved baseline anchors",()=>{
- assert.ok(html.includes('calendar-indicator-news.js?v=1'));assert.ok(html.includes('engine.search(ctx,'));
+ assert.ok(html.includes('calendar-indicator-news.js?v=2'));assert.ok(html.includes('engine.search(ctx,'));
  assert.ok(html.includes('cancelIndicatorNews();'));assert.ok(!html.includes('const fallbackTerms='));assert.ok(!html.includes('rows=rows.slice(0,5)'));
  for(const s of ["calendar_event_reminders","forecast-ytd-0","ec-accuracy-cell","fetchEventHistory","loadMarketReaction","calendarCsvRows","reconcileCalendarRows"])assert.ok(html.includes(s),s);
  for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi))if(m[1].trim()&&!/application\/ld\+json/i.test(m[0].split(">")[0]))new Function(m[1]);
 });
+
+test("Contabo country-first and release relevance regressions",()=>{
+ for(const [code,name,title,expected,extra] of [
+ ["GB","BoE Interest Rate Decision","BoE holds Bank Rate steady",1,{}],
+ ["GB","Retail Sales (MoM)","UK retail sale rises month on month",1,{}],
+ ["EU","HICP (YoY)","EUR/USD Price Forecast: Eurozone HICP rises year on year",0,{}],
+ ["US","GDP (QoQ)","US GDP grows in Q2 2026 quarter over quarter",0,{reference:"2026-Q3"}],
+ ["US","Retail Sales SA (MoM)","US retail sales NSA rise month on month",0,{}],
+ ["US","Retail Sales SA (MoM)","US seasonally adjusted retail sales rise MoM",1,{}],
+ ["US","GDP (QoQ)","US GDP rises quarter over quarter",1,{}],
+ ["CH","SNB Interest Rate Decision","SNB Interest Rate Decision Holds at 0%, CHF Pairs in Focus",1,{}],
+ ["EU","ECB Interest Rate Decision","ECB Rate Decision: What to Expect on Dec. 17",0,{}],
+ ["EU","ECB Interest Rate Decision","Euro area bank interest rate statistics: October 2026",0,{}],
+ ["CA","CPI (YoY)","Breaking: Canada headline CPI rose by 2.4% YoY in November",1,{}],
+ ["CA","CPI (YoY)","Canada November CPI 2.4% y/y vs 2.6% expected",1,{}],
+ ["JP","Tankan Large Manufacturers Index","BOJ SEPT TANKAN: large manufacturers index rises",0,{reference:"2026-Q4"}],
+ ["MX","CPI","New Mexico CPI rises",0,{}],
+ ["FR","CPI","Dawn French CPI rises",0,{}],
+ ["US","Nonfarm Payrolls","US ADP private nonfarm payrolls rise",0,{}]
+ ])assert.equal(accepted(event(code,name,extra),title),expected,title);
+});
+test("Country-bound queries and archive metadata do not override geography",()=>{
+ const e=event("CA","CPI (YoY)");
+ const q=C.queryPlan(C.context(e));
+ assert.ok(q.every(x=>/Canada|Canadian|Bank of Canada|BoC/.test(x)));
+ assert.equal(select(e,[a("US CPI rises YoY",1,{markets:["macro"],instruments:["CPI / Inflation"],relevance_score:10})]).direct.length,0);
+ assert.equal(select(e,[a("Canada CPI rises YoY",1,{markets:["general"],instruments:["General Market"],relevance_score:0})]).direct.length,1);
+});
+
 (async()=>{
  let calls=[];const ctx=C.context(event());
  const result=await C.search(ctx,async body=>{calls.push(body);return [a("Eurozone HICP rises"),a("Italy HICP rises MoM",2)];},new AbortController().signal,now);

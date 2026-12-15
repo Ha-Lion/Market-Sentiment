@@ -9,3 +9,6 @@ Country/region and indicator phrase or explicit alias mandatory in headline. Rej
 Rank eligible results by frequency match, temporal proximity, recency; deduplicate canonical URL and identical/near-identical normalized titles. Five total. HTTP(S) links only, escape rendered content, cancel obsolete requests, four candidate searches x 40 (two concurrent), 12-second overall timeout. Triggered only on modal open. Failed search distinguished from no matches.
 
 Run node tests/calendar-indicator-news.test.js plus existing calendar suites. Mocked archive regression covers screenshot, country, frequency, subseries, aliases, dates, links, dedup, limits, failure and cancellation. Production browser/readback and actual archive recall require live environment.
+
+
+R7: Country-first retrieval and selection reuse the existing Contabo-backed archive API. Expanded country/central-bank aliases and indicator terminology; market/instrument classifications and relevance score are ranking hints only. No country inference from currency or asset tags. Reject explicit period, adjustment, preview and trading-commentary mismatches. No archive or database changes. Query count and candidate limits are unchanged; verified live coverage is separate from regression tests.
