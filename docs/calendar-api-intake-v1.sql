@@ -16,6 +16,7 @@ CREATE TABLE psd_calendar_api_private.applications (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
  email text NOT NULL,
+ contact_email text CHECK(contact_email IS NULL OR (length(contact_email)<=254 AND contact_email ~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$')),
  full_name text NOT NULL CHECK(length(full_name) BETWEEN 2 AND 120),
  country text NOT NULL CHECK(length(country) BETWEEN 1 AND 80),
  organization text NOT NULL CHECK(length(organization)<=150),
@@ -67,7 +68,7 @@ BEGIN
  RETURN jsonb_build_object('open',coalesce(opened,false),'application',a);
 END $$;
 
-CREATE FUNCTION public.psd_api_apply_v1(p_full_name text,p_country text,p_organization text,p_website text,p_use_type text,p_daily_requests integer,p_purpose text,p_accepted boolean,p_terms_version text) RETURNS jsonb
+CREATE FUNCTION public.psd_api_apply_v1(p_full_name text,p_country text,p_organization text,p_website text,p_use_type text,p_daily_requests integer,p_purpose text,p_accepted boolean,p_terms_version text,p_contact_email text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE u uuid:=auth.uid(); e text; inserted_id bigint; opened boolean;
 BEGIN
@@ -76,11 +77,12 @@ BEGIN
  SELECT i.open AND i.verified INTO opened FROM psd_calendar_api_private.intake i WHERE singleton FOR SHARE;
  IF opened IS DISTINCT FROM true THEN RAISE EXCEPTION 'Intake closed' USING ERRCODE='42501'; END IF;
  IF p_accepted IS DISTINCT FROM true OR p_terms_version IS DISTINCT FROM '2026-12-15' THEN RAISE EXCEPTION 'Terms acceptance required'; END IF;
+ IF p_contact_email IS NOT NULL AND btrim(p_contact_email)<>'' AND (length(btrim(p_contact_email))>254 OR btrim(p_contact_email)!~'^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$') THEN RAISE EXCEPTION 'Invalid contact email'; END IF;
  IF p_website IS NOT NULL AND btrim(p_website)<>'' AND btrim(p_website)!~* '^https?://[^[:space:]]+$' THEN RAISE EXCEPTION 'Invalid website'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended(u::text,82761));
  IF EXISTS(SELECT 1 FROM psd_calendar_api_private.applications WHERE user_id=u AND (status IN ('pending','approved') OR created_at>now()-interval '24 hours')) THEN RAISE EXCEPTION 'Application already exists or retry limit reached'; END IF;
- INSERT INTO psd_calendar_api_private.applications(user_id,email,full_name,country,organization,website,use_type,daily_requests,purpose,terms_version)
- VALUES(u,e,btrim(p_full_name),btrim(p_country),coalesce(btrim(p_organization),''),coalesce(btrim(p_website),''),p_use_type,p_daily_requests,btrim(p_purpose),p_terms_version) RETURNING id INTO inserted_id;
+ INSERT INTO psd_calendar_api_private.applications(user_id,email,contact_email,full_name,country,organization,website,use_type,daily_requests,purpose,terms_version)
+ VALUES(u,e,nullif(btrim(p_contact_email),''),btrim(p_full_name),btrim(p_country),coalesce(btrim(p_organization),''),coalesce(btrim(p_website),''),p_use_type,p_daily_requests,btrim(p_purpose),p_terms_version) RETURNING id INTO inserted_id;
  RETURN jsonb_build_object('id',inserted_id,'status','pending');
 END $$;
 
@@ -91,7 +93,7 @@ BEGIN
  PERFORM psd_calendar_api_private.require_owner();
  SELECT i.open AND i.verified INTO opened FROM psd_calendar_api_private.intake i WHERE singleton;
  SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY (x.status='pending') DESC,x.created_at DESC,x.id DESC),'[]'::jsonb) INTO a
- FROM (SELECT id,email,full_name,country,organization,website,use_type,daily_requests,purpose,created_at,status,review_note
+ FROM (SELECT id,email,contact_email,full_name,country,organization,website,use_type,daily_requests,purpose,created_at,status,review_note
  FROM psd_calendar_api_private.applications ORDER BY (status='pending') DESC,created_at DESC,id DESC LIMIT 200) x;
  RETURN jsonb_build_object('open',coalesce(opened,false),'applications',a);
 END $$;
@@ -119,12 +121,12 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION public.psd_api_intake_status_v1() FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.psd_api_apply_v1(text,text,text,text,text,integer,text,boolean,text) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.psd_api_apply_v1(text,text,text,text,text,integer,text,boolean,text,text) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.psd_api_admin_list_v1() FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.psd_api_admin_review_v1(bigint,text,text) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.psd_api_admin_set_intake_v1(boolean) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.psd_api_intake_status_v1() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.psd_api_apply_v1(text,text,text,text,text,integer,text,boolean,text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.psd_api_apply_v1(text,text,text,text,text,integer,text,boolean,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.psd_api_admin_list_v1() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.psd_api_admin_review_v1(bigint,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.psd_api_admin_set_intake_v1(boolean) TO authenticated;
