@@ -870,13 +870,23 @@
   .ec-page .ec-accuracy-count.ec-accuracy-3,
   .ec-page .ec-table tbody tr>td.ec-accuracy-cell.ec-accuracy-3{background:#fed7aa!important;color:#7c2d12!important;}
   .ec-page .ec-table td.ec-accuracy-cell{text-align:center;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap!important;}
-  .ec-shell>.ec-accuracy-ribbon{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap;padding:4px 9px;padding-right:clamp(9px,14vw,260px);border-bottom:1px solid var(--ec-border);font-size:10px;box-sizing:border-box;}
+  .ec-shell .ec-accuracy-ribbon{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap;padding:4px 9px;padding-right:clamp(9px,14vw,260px);border-bottom:1px solid var(--ec-border);font-size:10px;box-sizing:border-box;}
   .ec-accuracy-ribbon .ec-accuracy-heading{font-weight:700;}
   .ec-accuracy-ribbon .ec-accuracy-count{display:inline-flex;align-items:center;gap:5px;padding:3px 7px;border-radius:4px;white-space:nowrap;}
   .ec-accuracy-count strong{font-variant-numeric:tabular-nums;font-size:12px;}
   .ec-accuracy-ribbon .ec-accuracy-note{color:var(--ec-muted);font-size:10px;}
-  @media(max-width:1000px){.ec-shell>.ec-accuracy-ribbon{padding-right:9px;}}
-  @media(max-width:768px){.ec-shell>.ec-accuracy-ribbon{gap:4px;padding:4px 6px;}.ec-accuracy-ribbon .ec-accuracy-note{flex-basis:100%;text-align:right;}}
+  @media(max-width:1000px){.ec-shell .ec-accuracy-ribbon{padding-right:9px;}}
+  @media(max-width:768px){.ec-shell .ec-accuracy-ribbon{gap:4px;padding:4px 6px;}.ec-accuracy-ribbon .ec-accuracy-note{flex-basis:100%;text-align:right;}}
+
+  /* Desktop: one compact summary and YTD accuracy row; preserve narrow layouts. */
+  .ec-summary-accuracy-row{display:contents;}
+  @media(min-width:1200px){
+    .ec-shell>.ec-summary-accuracy-row{display:grid;grid-template-columns:minmax(360px,32%) minmax(0,1fr);align-items:stretch;flex:0 0 auto;border-bottom:1px solid var(--ec-border);}
+    .ec-summary-accuracy-row>.ec-summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr) minmax(0,1.4fr);border-bottom:0;}
+    .ec-shell .ec-summary-accuracy-row>.ec-accuracy-ribbon{min-width:0;justify-content:flex-start;padding:3px 9px;gap:4px;border-bottom:0;align-content:center;}
+    .ec-summary-accuracy-row .ec-accuracy-heading{white-space:nowrap;}
+    .ec-summary-accuracy-row .ec-accuracy-note{min-width:0;overflow-wrap:anywhere;}
+  }
   /* Long country labels never force the narrow Country column to expand. */
   .ec-page .ec-table td.ec-country-cell{overflow:hidden;}
   .ec-page .ec-table td.ec-country-cell .ec-country{
@@ -1107,6 +1117,7 @@
 
       <div id="ec-search-dates-note" class="ec-search-dates-note" role="status" aria-live="polite" hidden>Choose both dates, then press Go to apply search filters.</div>
 
+      <div class="ec-summary-accuracy-row">
       <div class="ec-summary">
         <div class="ec-stat"><span>Events shown</span><strong id="stat-events">—</strong></div>
         <div class="ec-stat"><span>High impact</span><strong id="stat-high">—</strong></div>
@@ -1123,6 +1134,7 @@
         <span class="ec-accuracy-count ec-accuracy-3" title="Relative error over 15–20%">80–&lt;85% <strong id="forecast-ytd-3">—</strong></span>
         <span id="forecast-ytd-note" class="ec-accuracy-note" role="status">Waiting for retained forecast/actual pairs</span>
       </section>
+      </div>
 
       <div class="ec-table-wrap">
         <table class="ec-table">
