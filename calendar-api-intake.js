@@ -6,28 +6,31 @@ const rpc=async(name,args={})=>{const result=await client.rpc(name,args);if(resu
 function line(parent,label,value){const p=document.createElement("p");const b=document.createElement("strong");b.textContent=label+": ";p.append(b,document.createTextNode(String(value??"—")));parent.append(p);}
 async function user(){if(!client)throw Error("Account unavailable.");const r=await client.auth.getUser();return r.error?null:r.data.user;}
 async function initApplication(){
- const form=$("psd-api-form"),fields=$("psd-api-fields"),result=$("psd-api-submit-status");
+ const form=$("psd-api-form"),fields=$("psd-api-fields"),result=$("psd-api-submit-status"),submit=$("psd-api-submit"),draft=$("psd-api-draft-note");
+ let allowed=false,verifiedEmail="";
+ form.addEventListener("submit",async e=>{
+  e.preventDefault();if(!allowed||submit.disabled||fields.disabled||!form.reportValidity())return;
+  const f=new FormData(form);submit.disabled=true;fields.disabled=true;result.textContent="Submitting…";
+  try{
+   const response=await rpc("psd_api_apply_v1",{p_full_name:f.get("full_name"),p_country:f.get("country"),p_organization:f.get("organization"),p_website:f.get("website"),p_use_type:f.get("use_type"),p_daily_requests:Number(f.get("daily_requests")),p_purpose:f.get("purpose"),p_accepted:f.get("accepted")==="on",p_terms_version:"2026-12-15"});
+   if(response?.status!=="pending")throw Error("Application receipt not confirmed");
+   allowed=false;form.reset();$("psd-api-email").value=verifiedEmail;result.textContent="Application submitted for manual review. No API key has been issued.";status.textContent="Application received.";$("psd-api-history").textContent="Pending review.";
+  }catch{result.textContent="Application receipt could not be confirmed. Refresh to check your application status before retrying.";allowed=false;fields.disabled=false;submit.disabled=true;draft.hidden=false;}
+ });
  try{
   const u=await user();if(!u){status.textContent="Log in with a verified PSD account to request access."; $("psd-api-login").hidden=false;return;}
-  $("psd-api-email").value=u.email||"";
+  verifiedEmail=u.email||"";$("psd-api-email").value=verifiedEmail;
   if(!u.email_confirmed_at){status.textContent="Confirm your account email before applying.";return;}
+  fields.disabled=false;draft.hidden=false;
   const data=await rpc("psd_api_intake_status_v1");
   if(!data||typeof data.open!=="boolean")throw Error("Intake unavailable.");
   const history=$("psd-api-history");history.textContent="";
   if(data.application){line(history,"Status",data.application.status);line(history,"Submitted",data.application.created_at);line(history,"Review note",data.application.review_note);}
   else history.textContent="No application submitted.";
-  if(!data.open){status.textContent="Applications are not open yet.";return;}
-  if(data.application&&["pending","approved"].includes(data.application.status)){status.textContent="An application already exists for your account.";return;}
-  status.textContent="Applications are open. Complete the form below.";fields.disabled=false;
-  form.addEventListener("submit",async e=>{
-   e.preventDefault();if(fields.disabled||!form.reportValidity())return;
-   const f=new FormData(form);fields.disabled=true;result.textContent="Submitting…";
-   try{
-    await rpc("psd_api_apply_v1",{p_full_name:f.get("full_name"),p_country:f.get("country"),p_organization:f.get("organization"),p_website:f.get("website"),p_use_type:f.get("use_type"),p_daily_requests:Number(f.get("daily_requests")),p_purpose:f.get("purpose"),p_accepted:f.get("accepted")==="on",p_terms_version:"2026-12-15"});
-    form.reset();result.textContent="Application submitted for manual review. No API key has been issued.";status.textContent="Application received.";history.textContent="Pending review.";
-   }catch{result.textContent="Application not submitted. Please try again later.";fields.disabled=false;}
-  });
- }catch{status.textContent="API applications are not available yet. No information has been submitted.";}
+  if(data.application&&["pending","approved"].includes(data.application.status)){status.textContent="An application already exists for your account.";fields.disabled=true;draft.hidden=true;return;}
+  if(!data.open){status.textContent="Applications are not open yet. You can prepare a temporary draft.";return;}
+  status.textContent="Applications are open. Complete the form below.";allowed=true;submit.disabled=false;draft.hidden=true;
+ }catch{status.textContent="Application submission is not available yet. No information has been submitted.";}
 }
 async function initAdmin(){
  const controls=$("psd-api-admin-controls"),toggle=$("psd-api-intake-toggle"),list=$("psd-api-admin-list");let open=false;
