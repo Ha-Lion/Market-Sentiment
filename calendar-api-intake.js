@@ -7,19 +7,19 @@ function line(parent,label,value){const p=document.createElement("p");const b=do
 async function user(){if(!client)throw Error("Account unavailable.");const r=await client.auth.getUser();return r.error?null:r.data.user;}
 async function initApplication(){
  const form=$("psd-api-form"),fields=$("psd-api-fields"),result=$("psd-api-submit-status"),submit=$("psd-api-submit"),draft=$("psd-api-draft-note");
- let allowed=false,verifiedEmail="";
+ let allowed=false;
  form.addEventListener("submit",async e=>{
   e.preventDefault();if(!allowed||submit.disabled||fields.disabled||!form.reportValidity())return;
   const f=new FormData(form);submit.disabled=true;fields.disabled=true;result.textContent="Submitting…";
   try{
-   const response=await rpc("psd_api_apply_v1",{p_full_name:f.get("full_name"),p_country:f.get("country"),p_organization:f.get("organization"),p_website:f.get("website"),p_use_type:f.get("use_type"),p_daily_requests:Number(f.get("daily_requests")),p_purpose:f.get("purpose"),p_accepted:f.get("accepted")==="on",p_terms_version:"2026-12-15"});
+   const response=await rpc("psd_api_apply_v1",{p_full_name:f.get("full_name"),p_contact_email:String(f.get("contact_email")||"").trim(),p_country:f.get("country"),p_organization:f.get("organization"),p_website:f.get("website"),p_use_type:f.get("use_type"),p_daily_requests:Number(f.get("daily_requests")),p_purpose:f.get("purpose"),p_accepted:f.get("accepted")==="on",p_terms_version:"2026-12-15"});
    if(response?.status!=="pending")throw Error("Application receipt not confirmed");
-   allowed=false;form.reset();$("psd-api-email").value=verifiedEmail;result.textContent="Application submitted for manual review. No API key has been issued.";status.textContent="Application received.";$("psd-api-history").textContent="Pending review.";
+   allowed=false;form.reset();result.textContent="Application submitted for manual review. No API key has been issued.";status.textContent="Application received.";$("psd-api-history").textContent="Pending review.";
   }catch{result.textContent="Application receipt could not be confirmed. Refresh to check your application status before retrying.";allowed=false;fields.disabled=false;submit.disabled=true;draft.hidden=false;}
  });
  try{
   const u=await user();if(!u){status.textContent="Log in with a verified PSD account to request access."; $("psd-api-login").hidden=false;return;}
-  verifiedEmail=u.email||"";$("psd-api-email").value=verifiedEmail;
+  $("psd-api-account-state").textContent=u.email_confirmed_at?"Verified PSD account confirmed. Enter an optional contact email or leave it blank to use your account email.":"Please verify your PSD account email before applying.";
   if(!u.email_confirmed_at){status.textContent="Confirm your account email before applying.";return;}
   fields.disabled=false;draft.hidden=false;
   const data=await rpc("psd_api_intake_status_v1");
@@ -40,7 +40,7 @@ async function initAdmin(){
   admin.textContent=open?"Application intake open. API delivery is not enabled.":"Application intake closed. API delivery is not enabled.";
   for(const app of data.applications){
    const card=document.createElement("article");card.className="psd-api-review";
-   for(const [key,label] of [["full_name","Name"],["email","Verified email"],["country","Country"],["organization","Organization"],["website","Website"],["use_type","Use"],["daily_requests","Requested daily volume"],["purpose","Purpose"],["created_at","Submitted"],["status","Status"],["review_note","Review note"]])line(card,label,app[key]);
+   for(const [key,label] of [["full_name","Name"],["email","Verified account email"],["contact_email","Contact email (applicant-provided)"],["country","Country"],["organization","Organization"],["website","Website"],["use_type","Use"],["daily_requests","Requested daily volume"],["purpose","Purpose"],["created_at","Submitted"],["status","Status"],["review_note","Review note"]])line(card,label,app[key]);
    if(app.status==="pending"){
     const label=document.createElement("label"),note=document.createElement("textarea");label.textContent="Review note (visible to applicant)";note.maxLength=1000;label.append(note);card.append(label);
     for(const [decision,title] of [["approved","Approve application only"],["rejected","Reject application"]]){
