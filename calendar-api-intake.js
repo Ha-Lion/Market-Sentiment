@@ -37,7 +37,7 @@ async function initAdmin(){
  const load=async()=>{
   const data=await rpc("psd_api_admin_list_v1");if(!data||typeof data.open!=="boolean"||!Array.isArray(data.applications))throw Error("Invalid response");
   open=data.open;toggle.textContent=open?"Close application intake":"Open application intake";toggle.disabled=false;list.textContent="";
-  admin.textContent=open?"Application intake open. API delivery is not enabled.":"Application intake closed. API delivery is not enabled.";
+  admin.textContent=(open?"Application intake open.":"Application intake closed.")+" "+data.applications.filter(a=>a.status==="pending").length+" pending review in this list. Delivery is managed separately below.";
   for(const app of data.applications){
    const card=document.createElement("article");card.className="psd-api-review";
    for(const [key,label] of [["full_name","Name"],["email","Verified account email"],["contact_email","Contact email (applicant-provided)"],["country","Country"],["organization","Organization"],["website","Website"],["use_type","Use"],["daily_requests","Requested daily volume"],["purpose","Purpose"],["created_at","Submitted"],["status","Status"],["review_note","Review note"]])line(card,label,app[key]);
@@ -56,9 +56,9 @@ async function initAdmin(){
   const profile=await client.from("profiles").select("is_admin").eq("id",u.id).single();
   if(profile.error||profile.data?.is_admin!==true){admin.textContent="Owner access is required.";return;}
   controls.hidden=false;
-  try{await load();}catch{admin.textContent="Application backend is not installed or verified.";return;}
+  try{await load();}catch{admin.textContent="Application backend is not installed or verified.";}
   toggle.addEventListener("click",async()=>{if(!window.confirm(open?"Close intake?":"Open intake? Only proceed after server-side verification."))return;toggle.disabled=true;try{await rpc("psd_api_admin_set_intake_v1",{p_open:!open});await load();}catch{admin.textContent="Intake setting was not changed.";toggle.disabled=false;}});
-  $("psd-api-refresh").addEventListener("click",()=>load().catch(()=>{admin.textContent="Refresh unavailable.";}));
+  $("psd-api-refresh").addEventListener("click",()=>load().catch(()=>{toggle.disabled=true;list.textContent="";admin.textContent="Refresh unavailable.";}));
  }catch{admin.textContent="Owner access could not be verified.";}
 }
 if(status)initApplication();if(admin)initAdmin();
