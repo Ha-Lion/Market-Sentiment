@@ -30,3 +30,7 @@ Full-width responsive application and summary of existing API terms below it. Co
 
 ## Revision 5 — widget installation controls
 The preview now has a visible terms summary, unchecked consent checkbox, Generate Embed Code and Copy Code controls. The generator is implemented but fails closed while calendar-widget-release.json is disabled, missing, or invalid. The only planned accepted endpoint is /widget/calendar.html; it is not deployed by this revision. The manifest is a UI gate, not a security boundary. External launch still requires a dedicated branded endpoint with independent delivery/launch controls, rights review, frame policy and outside-site testing. Do not enable the manifest before those checks pass. No consent record is stored by this preview; production acceptance tracking, if required, must be implemented before launch. Existing calendar and API application code are unchanged.
+
+
+## Revision 6 — developer management
+See [V2 management candidate](calendar-developer-services-v2.md). Owner and member controls now have an independent, closed-by-default backend candidate and staged gateway handler. No backend migration or delivery activation is performed by this revision.
