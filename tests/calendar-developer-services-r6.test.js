@@ -1,0 +1,56 @@
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+const root=path.resolve(__dirname,".."),read=p=>fs.readFileSync(path.join(root,p),"utf8");
+const flush=async()=>{for(let i=0;i<25;i++)await Promise.resolve();};
+let n=0;async function test(name,f){await f();n++;console.log("PASS",name);}
+function element(tag=""){let t="";return {tag,dataset:{},hidden:false,disabled:false,checked:false,value:"",children:[],events:{},get textContent(){return t},set textContent(v){t=String(v);this.children=[]},append(...x){this.children.push(...x)},addEventListener(k,f){this.events[k]=f},async fire(k){return this.events[k]?.({preventDefault(){}})},reportValidity(){return true},focus(){},select(){}};}
+function page(html,opts={}){
+ const map=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],element()]));
+ for(const name of opts.disabled||[])map[name].disabled=true;
+ for(const name of opts.hidden||[])map[name].hidden=true;
+ const calls=[];let copied="";
+ const client={auth:{getUser:async()=>({data:{user:opts.user===undefined?{id:"mock",email_confirmed_at:"2026-12-17"}:opts.user}})},
+ from:()=>({select:()=>({eq:()=>({single:async()=>({data:{is_admin:opts.owner===true}})})})}),
+ rpc:async(name,args)=>{calls.push({name,args});return opts.rpc?opts.rpc(name,args):{error:true}}};
+ const document={getElementById:id=>map[id]??null,createElement:element,createTextNode:String,body:{classList:{contains:()=>false}}};
+ const window={psdSupabase:client,confirm:()=>opts.confirm!==false,addEventListener(){}};
+ const context={window,document,URL,navigator:{clipboard:{writeText:async v=>{copied=v;}}},fetch:async()=>({ok:true,json:async()=>opts.manifest})};
+ return {map,calls,context,copied:()=>copied,run:async file=>{vm.runInNewContext(read(file),context);await flush();}};
+}
+const closed=JSON.parse(read("calendar-widget-release.json")),live={enabled:true,terms_version:"2026-12-15",endpoint:"/widget/calendar.html"};
+const id="a1234567-1234-1234-1234-123456789abc",origin="https://example.org";
+const reg={id,origin,status:"active",terms_version:"2026-12-15"};
+function widget(opts={}){
+ const p=page(read("calendar-widget.html"),{hidden:["widget-login","widget-code-wrap"],disabled:["widget-generate-code","widget-copy-code","widget-origin","widget-accept-terms"],manifest:live,rpc:async(name)=>({data:name==="psd_widget_status_v2"?{open:true,widgets:[]}:reg}),...opts});
+ p.g=x=>p.map["widget-"+x];p.g("theme").value="dark";p.g("width").value="1920";p.g("height").value="760";return p;
+}
+async function consent(p,website=origin){p.g("origin").value=website;await p.g("origin").fire("input");p.g("accept-terms").checked=true;await p.g("accept-terms").fire("change");}
+async function main(){
+ await test("API registration returns to original application",()=>assert.ok(read("calendar-api.html").includes('href="auth.html?next=calendar-api.html"')));
+ await test("Widget returns after registration and uses original Calendar",()=>{const h=read("calendar-widget.html");assert.ok(h.includes('href="auth.html?next=calendar-widget.html"'));assert.ok(h.includes('src="economic-calendar.html"'));});
+ await test("Calendar Go renders before load even with unchanged snapshot",async()=>{
+  const h=read("economic-calendar.html"),start=h.indexOf('document.getElementById("custom-go").addEventListener("click",async()=>{'),end=h.indexOf('\n    });',start)+8;assert.ok(start>0&&end>start);
+  const sequence=[],fields={"custom-from":{value:"2026-12-13"},"custom-to":{value:"2026-12-19"},"ec-search-dates-note":{}, "custom-go":{addEventListener(k,fn){this.callback=fn},classList:{remove(){}}}};
+  const ctx={document:{getElementById:id=>fields[id],querySelectorAll:()=>[]},customRange:null,currentRange:"week",activeSnapshot:{key:"same"},calendarView:()=>({key:"same"}),persistCalendarView:()=>sequence.push("persist"),render:()=>sequence.push("render"),loadFeed:async()=>sequence.push("unchanged"),alert:()=>assert.fail("Invalid date")};vm.runInNewContext(h.slice(start,end),ctx);await fields["custom-go"].callback();assert.deepEqual(sequence,["persist","render","unchanged"]);sequence.length=0;ctx.activeSnapshot={key:"different"};await fields["custom-go"].callback();assert.deepEqual(sequence,["persist","unchanged"]);
+ });
+ await test("Guest Widget cannot register",async()=>{const p=widget({user:null});await p.run("calendar-widget-install.js");await consent(p);assert.equal(p.g("generate-code").disabled,true);assert.equal(p.calls.length,0);assert.equal(p.g("login").hidden,false);});
+ await test("Unverified Widget cannot register",async()=>{const p=widget({user:{email_confirmed_at:null}});await p.run("calendar-widget-install.js");await consent(p);assert.equal(p.g("generate-code").disabled,true);assert.equal(p.calls.length,0);});
+ await test("Repo manifest is closed (even if backend claims open)",async()=>{const p=widget({manifest:closed});await p.run("calendar-widget-install.js");await consent(p);await p.g("generate-code").fire("click");assert.equal(p.g("generate-code").disabled,true);assert.equal(p.calls.filter(c=>c.name==="psd_widget_register_v2").length,0);});
+ await test("Backend closed despite enabled mock manifest",async()=>{const p=widget({rpc:async()=>({data:{open:false,widgets:[]}})});await p.run("calendar-widget-install.js");await consent(p);assert.equal(p.g("generate-code").disabled,true);});
+ await test("Failed backend returns no code",async()=>{const p=widget({rpc:async()=>({error:true})});await p.run("calendar-widget-install.js");await consent(p);assert.equal(p.g("generate-code").disabled,true);});
+ await test("Valid account and origin still need consent",async()=>{const p=widget();await p.run("calendar-widget-install.js");p.g("origin").value=origin;await p.g("origin").fire("input");assert.equal(p.g("generate-code").disabled,true);});
+ await test("Invalid or injected origins fail closed",async()=>{const p=widget();await p.run("calendar-widget-install.js");for(const x of ["http://example.org","https://example.org/path","https://a@b.example","https://example.org/?q=abc","https://127.0.0.1","https://example.org:444","https://a..example.org"]){await consent(p,x);assert.equal(p.g("generate-code").disabled,true,x)}});
+ await test("Widget registration must be server-confirmed",async()=>{const p=widget({rpc:async n=>({data:n==="psd_widget_status_v2"?{open:true,widgets:[]}:{id:"invalid",origin,status:"active",terms_version:reg.terms_version}})});await p.run("calendar-widget-install.js");await consent(p);await p.g("generate-code").fire("click");assert.equal(p.g("embed-code").value,"");assert.equal(p.g("generate-code").disabled,true);});
+ await test("Verified Widget registration sends origin and terms; issued embed uses public ID",async()=>{const p=widget();await p.run("calendar-widget-install.js");await consent(p);assert.equal(p.g("generate-code").disabled,false);await p.g("generate-code").fire("click");const c=p.calls.find(c=>c.name==="psd_widget_register_v2");assert.equal(c.args.p_origin,origin);assert.equal(c.args.p_accepted,true);assert.equal(c.args.p_terms_version,reg.terms_version);assert.ok(p.g("embed-code").value.includes("id="+id));assert.ok(p.g("embed-code").value.includes("theme=dark"));assert.ok(p.g("embed-code").value.includes("Powered by"));await p.g("copy-code").fire("click");assert.equal(p.copied(),p.g("embed-code").value);p.g("accept-terms").checked=false;await p.g("accept-terms").fire("change");assert.equal(p.g("embed-code").value,"");});
+ await test("Admin refresh recovers from initial API intake failure",async()=>{let attempts=0;const p=page(read("calendar-api-admin.html"),{owner:true,hidden:["psd-api-admin-controls"],disabled:["psd-api-intake-toggle"],rpc:async n=>n==="psd_api_admin_list_v1"?++attempts===1?{error:true}:{data:{open:false,applications:[]}}:{error:true}});await p.run("calendar-api-intake.js");assert.equal(p.map["psd-api-intake-toggle"].disabled,true);await p.map["psd-api-refresh"].fire("click");assert.equal(attempts,2);assert.equal(p.map["psd-api-intake-toggle"].disabled,false);});
+ function keys(opts={}){return page(read("calendar-api.html"),{disabled:["psd-key-issue","psd-key-revoke"],hidden:["psd-key-reveal"],...opts});}
+ await test("Unapproved API member cannot obtain key",async()=>{const p=keys({rpc:async()=>({data:{open:true,approved:false,key:null}})});await p.run("calendar-developer-management.js");assert.equal(p.map["psd-key-issue"].disabled,true);});
+ await test("Approved API member still blocked when delivery closed",async()=>{const p=keys({rpc:async()=>({data:{open:false,approved:true,key:null}})});await p.run("calendar-developer-management.js");assert.equal(p.map["psd-key-issue"].disabled,true);});
+ await test("Approved member gets one-time mock key and can dismiss it",async()=>{const fake="psd_api_"+"a".repeat(64);let issued=false;const p=keys({rpc:async n=>n==="psd_api_key_status_v2"?{data:{open:true,approved:true,key:issued?{active:true,hint:"aaaaaaaa",daily_limit:1000,minute_limit:30}:null}}:n==="psd_api_key_issue_v2"?(issued=true,{data:{key:fake}}):{error:true}});await p.run("calendar-developer-management.js");assert.equal(p.map["psd-key-issue"].disabled,false);await p.map["psd-key-issue"].fire("click");assert.equal(p.map["psd-key-value"].value,fake);assert.equal(p.map["psd-key-reveal"].hidden,false);await p.map["psd-key-hide"].fire("click");assert.equal(p.map["psd-key-value"].value,"");});
+ await test("Refuse malformed key receipt",async()=>{const p=keys({rpc:async n=>n==="psd_api_key_status_v2"?{data:{open:true,approved:true,key:null}}:{data:{key:"malformed"}}});await p.run("calendar-developer-management.js");await p.map["psd-key-issue"].fire("click");assert.equal(p.map["psd-key-value"].value,"");assert.equal(p.map["psd-key-issue"].disabled,true);});
+ await test("Owner Widget delivery cannot open without operator verification",async()=>{const p=page(read("calendar-widget-admin.html"),{owner:true,disabled:["psd-service-toggle"],hidden:["psd-service-admin-controls"],rpc:async()=>({data:{open:false,verified:false,widgets:[]}})});p.map["psd-service-admin-status"].dataset.service="widget";await p.run("calendar-developer-management.js");assert.equal(p.map["psd-service-toggle"].disabled,true);assert.equal(p.map["psd-service-admin-controls"].hidden,false);});
+ await test("Non-owner cannot access Widget management",async()=>{const p=page(read("calendar-widget-admin.html"),{owner:false,hidden:["psd-service-admin-controls"]});p.map["psd-service-admin-status"].dataset.service="widget";await p.run("calendar-developer-management.js");assert.equal(p.map["psd-service-admin-controls"].hidden,true);assert.equal(p.calls.length,0);});
+ await test("Candidate SQL uses private definer and invoker public RPCs",()=>{const s=read("docs/calendar-developer-services-v2.sql");assert.ok(!/CREATE FUNCTION public\.[\s\S]*?SECURITY DEFINER/.test(s.slice(s.indexOf("-- Restrict all private routines"))));for(const k of ["api_verified boolean NOT NULL DEFAULT false","widget_verified boolean NOT NULL DEFAULT false","key_hash bytea NOT NULL UNIQUE","gateway_api_authorize","gateway_widget_authorize","psd_widget_register_v2","REVOKE ALL ON ALL FUNCTIONS IN SCHEMA"])assert.ok(s.includes(k),k);});
+ console.log(n+" R6 tests passed");
+}
+main().catch(e=>{console.error(e);process.exitCode=1});
