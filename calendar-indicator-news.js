@@ -44,7 +44,7 @@ const families=[
  ["building permits","construction permits"],["housing starts","new housing starts"],["existing home sales","existing house sales"],["new home sales","new house sales"],
  ["durable goods orders","durable goods"],["factory orders","manufacturing orders"],["average hourly earnings","hourly earnings"],["capacity utilization","capacity utilisation"],
  ["inflation rate","headline inflation","inflation"],["Tankan small manufacturing","Tankan small manufacturers index","Tankan small manufacturing index","small manufacturers Tankan","small manufacturing Tankan"],["Tankan large manufacturing","Tankan large manufacturers index","Tankan large manufacturing index","Tankan big manufacturers index","large manufacturers Tankan","large manufacturing Tankan"],
- ["exports","export shipments","export"],["imports","import shipments","import"],["FDI","foreign direct investment"],["RPI","retail price index"],["CPIH","consumer prices index including owner occupiers housing costs"],["CPIF","consumer price index with fixed interest rate"],["IPPI","industrial product price index"],["RMPI","raw materials price index"],["GNP","gross national product"],["FPI","food price index"],["Redbook","Redbook retail sales"]
+ ["exports","export shipments","export"],["imports","import shipments","import"],["FDI","foreign direct investment"],["RPI","retail price index","retail price","retail prices"],["CPIH","consumer prices index including owner occupiers housing costs"],["CPIF","consumer price index with fixed interest rate"],["IPPI","industrial product price index"],["RMPI","raw materials price index"],["GNP","gross national product"],["FPI","food price index"],["Redbook","Redbook retail sales"]
 ];
 const qualifiers=[
  ["core",["core","excluding food and energy","ex food and energy","excluding energy and food"]],
@@ -98,20 +98,21 @@ function topicTerms(ctx){
  if(key.startsWith("Tankan"))return ["Tankan"];
  return ctx.known;
 }
+function geoQueries(code){
+ const all=names.get(code)||[];
+ const short=code==="GB"?"UK":code==="US"?"US":null;
+ return [...new Set([short,primary(code),all[1],...(issuerAliases[code]||[]),...all].filter(Boolean))].slice(0,7);
+}
 function queryPlan(ctx){
  if(!ctx)return [];
- const country=primary(ctx.code),all=names.get(ctx.code)||[];
- const alt=all.find(x=>x!==country&&norm(x).length>3);
- const issuer=(issuerAliases[ctx.code]||[])[1]||(issuerAliases[ctx.code]||[])[0];
- const family=ctx.known[0],terms=topicTerms(ctx);
- const unique=xs=>[...new Set(xs.filter(Boolean))];
- // Plain country + topic queries work with the existing archive search. Never
- // require every qualifier in the search string; validate qualifiers after retrieval.
- const primaryTerm=family.startsWith("Tankan")?"Tankan":family==="interest rate decision"?"rate":family;
- const alternative=terms.find(x=>x!==primaryTerm)||ctx.known[1]||primaryTerm;
- const group=unique([country,alt,issuer,ctx.code==="GB"?"UK":ctx.code==="US"?"US":null]);
- const broad=group.slice(0,5).flatMap(g=>terms.slice(0,3).map(n=>g+" "+n)).join(" OR ");
- return unique([country+" "+primaryTerm,alt&&alt+" "+primaryTerm,country+" "+alternative,issuer?issuer+" "+primaryTerm:broad]).slice(0,4);
+ const g=geoQueries(ctx.code),family=ctx.known[0],terms=topicTerms(ctx);
+ const key=family.startsWith("Tankan")?"Tankan":family==="interest rate decision"?"rate":family;
+ const quote=x=>'"'+String(x).replace(/["\\]/g," ")+'"';
+ const alternate=terms.find(x=>x!==key)||ctx.known[1]||key;
+ // Keep simple primary and independent country-alias queries; each OR
+ // branch in the expanded search includes BOTH geography and topic.
+ const expanded=g.slice(0,5).flatMap(x=>[...new Set([key,alternate])].map(term=>quote(x)+" "+quote(term))).join(" OR ");
+ return [...new Set([g[0]+" "+key,g[0]+" "+alternate,g[1]&&g[1]+" "+key,expanded].filter(Boolean))].slice(0,4);
 }
 function link(v){
  try{const u=new URL(String(v??""));if(!["https:","http:"].includes(u.protocol)||!u.hostname||u.username||u.password)return null;const href=u.href;u.hash="";for(const k of [...u.searchParams.keys()])if(/^utm_/i.test(k)||/^(fbclid|gclid|mc_cid|mc_eid)$/i.test(k))u.searchParams.delete(k);u.searchParams.sort();u.hostname=u.hostname.replace(/^www\./i,"");u.protocol="https:";u.pathname=u.pathname.replace(/\/+$/,"")||"/";return {href,key:u.href};}catch{return null;}
@@ -233,8 +234,8 @@ async function search(ctx,invoke,signal,now=Date.now()){
  let result=select(ctx,items,now);
  if(!result.direct.length&&!result.context.length&&!result.related.length){
   // Only after the specific topic searches fail: separately labeled same-country macro news.
-  const country=primary(ctx.code),alt=(names.get(ctx.code)||[]).find(x=>x!==country&&norm(x).length>3);
-  const fallback=[...new Set([country,alt].filter(Boolean))];
+  const g=geoQueries(ctx.code);
+  const fallback=[...new Set([g[0],g.map(x=>'"'+x.replace(/["\\]/g," ")+'"').join(" OR ")].filter(Boolean))];
   const batch=await Promise.allSettled(fallback.map(query=>Promise.resolve().then(()=>invoke({action:"news",query,market:"macro",instrument:"all",source:"all",limit:MAX_CANDIDATES,offset:0},signal))));
   for(const r of batch){if(r.status==="fulfilled"&&Array.isArray(r.value))items.push(...r.value.slice(0,MAX_CANDIDATES));else failures++;}
   if(signal?.aborted)throw Error("News request cancelled");
