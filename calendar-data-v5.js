@@ -91,7 +91,7 @@
  function retainedForecast(event,pairs){
   if(numericForecastValue(event?.actual)===null||aiPrediction(event)!=null)return null;
   const p=pairs?.get(event.psdid+":"+event.event_id);
-  if(!p||p.kind!=="RETAINED_RESEARCH"||p.day!==(event.native_day??event.day)||p.reference!==event.reference||p.unit!==event.unit||Date.parse(p.scheduled_at)!==Date.parse(event.scheduled_at))return null;
+  if(!p||p.kind!=="RETAINED_RESEARCH"||p.day!==(event.native_day??event.day)||p.reference!==event.reference||p.unit!==event.unit||numericForecastValue(p.actual)!==numericForecastValue(event.actual)||Date.parse(p.scheduled_at)!==Date.parse(event.scheduled_at))return null;
   return p.ai_prediction;
  }
  function forecastAccuracy(event,retained=null){
@@ -127,7 +127,13 @@
  }
  const revisedActual=r=>own(r??{},"revised_actual")?r.revised_actual:null;
  const apiForecast=r=>r?.forecast??null;
- function sameRows(a,b){if(a===b)return true;if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;return a.every((r,i)=>JSON.stringify(r)===JSON.stringify(b[i]));}
+ function sameRows(a,b){if(a===b)return true;if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;return a.every((r,i)=>r===b[i]||JSON.stringify(r)===JSON.stringify(b[i]));}
+ // Measure successful polling from request start, not completion. A slow
+ // response still gets a one-second rest; failures retain their full backoff.
+ function pollDelay(interval,failures,elapsed){
+  if(failures>0)return Math.min(120000,interval*2**Math.min(failures,3));
+  return Math.max(1000,interval-Math.max(0,Number.isFinite(elapsed)?elapsed:0));
+ }
  function rawRecord(r){
   if(keys.every(k=>own(r,k))&&!own(r,"native_event")&&r.id==="psdid-event:"+r.psdid+":"+r.event_id&&r.event===r.name&&r.native_day===r.day){
    const {id,series_id,event,country_code,native_day,date,time_mode,experimental_ai_prediction,experimental_ai_modeled_unit,...raw}=r;return own(raw,"relevant_assets")?{...raw,time_mode}:raw;
@@ -176,5 +182,5 @@
  if(units.size>1)result.state="mixed_units";else if(conflicts)result.state="conflict";else if(bases.size>1)result.state="mixed_dates";else if(distinctDates<2)result.state=distinctDates===1?"single_date":"no_history";else result.constant=validPoints.every(p=>p.value===validPoints[0].value);
  return result;
 }
- root.PSDCalendarData=Object.freeze({BROWSER_REQUEST,readAccuracyArchive,retainedForecast,forecastAccuracy,formatForecastAccuracy,forecastYtdSummary,historyTrend,conditionalVersion,acceptUnchanged,boundedStore,rememberHistory,historyTTL,FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,experimentalAiPrediction,formatAiForecast,revisedActual,apiForecast,sameRows,rawRecord});
+ root.PSDCalendarData=Object.freeze({BROWSER_REQUEST,readAccuracyArchive,retainedForecast,forecastAccuracy,formatForecastAccuracy,forecastYtdSummary,historyTrend,conditionalVersion,acceptUnchanged,boundedStore,rememberHistory,historyTTL,FEED_URL:"https://api-contabo.publicsentimentdash.com/functions/v1/economic-calendar-feed",normalizeRow,normalizeEnvelope,aiPrediction,experimentalAiPrediction,formatAiForecast,revisedActual,apiForecast,sameRows,pollDelay,rawRecord});
 })(typeof window!=="undefined"?window:globalThis);

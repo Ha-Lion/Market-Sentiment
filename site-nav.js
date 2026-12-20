@@ -809,7 +809,7 @@
   <header class="header psd-shared-header">
     <a class="brand" href="index.html" aria-label="Go to Public Sentiment Dash home page">
       <span class="brand-logo-block" style="display:flex;flex-direction:column;align-items:center;gap:3px;flex-shrink:0;">
-        <img src="logo.png" alt="Public Sentiment Dash Logo" class="logo">
+        <img src="logo.png"${current==="economic-calendar.html"?' srcset="calendar-logo-384.png 384w, logo.png 1254w" sizes="124px"':""} alt="Public Sentiment Dash Logo" class="logo">
         <span class="psd-home-label" style="font-size:12px;font-weight:600;color:#ffd780;line-height:1;">Home</span>
       </span>
       <div class="brand-copy">
