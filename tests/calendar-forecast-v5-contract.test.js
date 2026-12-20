@@ -48,7 +48,7 @@ test("conditional refresh requires forecast-aware version",()=>{const d={...payl
 test("Calendar has 16 aligned columns in the requested order",()=>{
  const headers=[...html.match(/<thead>[\s\S]*?<\/thead>/)[0].matchAll(/<th(?:\s[^>]*)?>([\s\S]*?)<\/th>/g)].map(m=>m[1].replace(/<br\s*\/?\s*>/gi," "));
  assert.equal(headers.length,16);
- assert.deepEqual(headers.slice(8,14),["Other Forecasts","Release Final","Revised Actual","PSD AI Forecast","Forecast Accuracy","Relevant Assets"]);
+ assert.deepEqual(headers.slice(8,14),["Other Forecasts","Release Final","Revised Actual","PSD AI Forecast","PSD Forecast Accuracy","Relevant Assets"]);
  const cols=[...html.match(/<colgroup>[\s\S]*?<\/colgroup>/)[0].matchAll(/<col class="([^"]+)">/g)].map(m=>m[1]);
  assert.equal(cols.length,16);
  assert.deepEqual(cols.slice(8,14),["ec-col-api-forecast","ec-col-actual","ec-col-revised","ec-col-ai-forecast","ec-col-forecast-accuracy","ec-col-assets"]);
@@ -127,8 +127,25 @@ test("CSV includes the same published accuracy as the cell",()=>{
  const [headers,row]=csv([{...event,actual:100,ai_prediction:95,revised_actual:80}]);
  assert.equal(row[headers.indexOf("Forecast Accuracy")],"95.00%");
 });
-test("ribbon has four matching color cells; full-year retrieval is separate",()=>{
+test("ribbon has six compact matching boxes; full-year retrieval is separate",()=>{
  for(let i=0;i<4;i++){assert.ok(html.includes('id="forecast-ytd-'+i+'"'));assert.ok(html.includes("ec-accuracy-"+i));}
+ assert.ok(html.includes('PSD Forecasting Accuracy YTD'));
+ const ribbon=html.match(/<section class="ec-accuracy-ribbon"[\s\S]*?<\/section>/)[0];
+ assert.equal([...ribbon.matchAll(/class="ec-accuracy-count /g)].length,6);
+ const labels={};const context={document:{getElementById:id=>labels[id]??=({}),querySelector:()=>null}};
+ vm.runInNewContext(extract("paintForecastYtd")+"\nthis.paint=paintForecastYtd;",context);
+ const ids=["0","1","2","3","below","total"];
+ for(const id of ids)assert.ok(ribbon.includes('id="forecast-ytd-'+id+'"'));
+ context.paint({bands:[19,10,9,5],below:40,total:83},"ready");
+ assert.deepEqual(ids.map(k=>labels["forecast-ytd-"+k].textContent),["19","10","9","5","40","83"]);
+ context.paint({bands:[0,0,0,0],below:0,total:0},"empty");
+ assert.equal(labels["forecast-ytd-total"].textContent,"0");
+ context.paint(null,"unavailable");
+ assert.ok(ids.every(k=>labels["forecast-ytd-"+k].textContent==="—"));
+ assert.ok(html.includes('flex-wrap:nowrap;overflow-x:auto'));
+ assert.ok(html.includes('height:26px;flex:0 0 auto'));
+ assert.ok(html.includes('ec-heading-forecast-narrow ec-forecast-column'));
+ assert.ok(html.includes('accuracy.band:"ec-accuracy-below"'));
  assert.ok(html.includes('action:"psd_forecast_accuracy_v1"'));
  assert.ok(!html.includes("exactNativeRange?range:feedDateWindow(range)"));
  assert.ok(html.includes("void refreshForecastYtd()"));
