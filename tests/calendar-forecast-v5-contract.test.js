@@ -60,8 +60,8 @@ test("Calendar has 16 aligned columns in the requested order",()=>{
 });
 test("clean forecast display retains research disclosure",()=>{assert.ok(!html.includes("ec-experimental-indicator"));assert.ok(html.includes("Research AI Forecast"));assert.ok(watch.includes("Research AI Forecast"));assert.ok(html.includes("accuracy and source vintage are not certified"));assert.ok(watch.includes("accuracy is not certified"));});
  test("forecast display uses three decimals without modifying source values",()=>{for(const [v,out] of [[5.2016,"5.202"],[0.4132,"0.413"],[0,"0.000"],[-1.2349,"-1.235"],["3.6","3.600"],[1398000,"1398000.000"],[null,"—"],[undefined,"—"],["","—"]])assert.equal(C.formatAiForecast(v),out);const e=read();assert.equal(C.formatAiForecast(C.experimentalAiPrediction(e)),"12.500");assert.equal(C.experimentalAiPrediction(e),12.5);assert.equal(C.aiPrediction(e),null);});
-test("versioned assets invalidate prior JavaScript cache",()=>{assert.ok(html.includes("calendar-data-v5.js?v=8-forecast-accuracy-archive"));
- assert.ok(panel.includes("calendar-data-v5.js?v=6-forecast-display"));assert.ok(panel.includes("watchlist-economic-events.js?v=8-forecast-display"));});
+test("versioned assets invalidate prior JavaScript cache",()=>{assert.ok(html.includes("calendar-data-v5.js?v=9-live-refresh"));
+ assert.ok(panel.includes("calendar-data-v5.js?v=9-live-refresh"));assert.ok(panel.includes("watchlist-economic-events.js?v=8-forecast-display"));});
 test("standalone and inline JavaScript parses",()=>{new vm.Script(source);new vm.Script(watch);
  for(const s of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi))
   if(s[1].trim()&&!/application\/ld\+json/i.test(s[0].split(">")[0]))new vm.Script(s[1]);
@@ -145,6 +145,7 @@ test("retained archive matches exact event, period, schedule and unit; CSV uses 
  assert.equal(C.retainedForecast({...e,unit:"%"},pairs),null);
  assert.equal(C.retainedForecast({...e,scheduled_at:"2026-12-10T14:30:00Z"},pairs),null);
  assert.equal(C.retainedForecast({...e,actual:null},pairs),null);
+ assert.equal(C.retainedForecast({...e,actual:101},pairs),null);
  assert.equal(C.retainedForecast({...e,ai_prediction:0},pairs),null);
  assert.throws(()=>C.readAccuracyArchive({...d,pairs:[p,p]},"2026"));
  assert.throws(()=>C.readAccuracyArchive({...d,pairs:[{...p,stored_at:scheduled}]},"2026"));
