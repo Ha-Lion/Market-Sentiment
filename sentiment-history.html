@@ -4096,6 +4096,10 @@
               <button type="button" class="xx-region-btn" data-region="europe" data-xx-modal-region="europe" aria-pressed="false">Europe</button>
               <button type="button" class="xx-region-btn" data-region="all" data-xx-modal-region="all" aria-pressed="false">All</button>
             </div>
+            <div class="xx-history-modal-regions" aria-label="History range">
+              <button type="button" class="xx-region-btn" data-xx-modal-history-range="all">All history</button>
+              <button type="button" class="xx-region-btn" data-xx-modal-history-range="recent">Recent window</button>
+            </div>
             <span class="xx-history-modal-range" id="xxHistoryModalRange"></span>
           </div>
 
@@ -4105,7 +4109,7 @@
           </div>
 
           <div class="xx-history-modal-hint">
-            Move the pointer for exact PSI values • Mouse wheel zooms • Shift + wheel or horizontal trackpad motion pans left/right
+            Move the pointer for exact PSI values • Use All history to show every saved point • Mouse wheel zooms • Shift + wheel or horizontal trackpad motion pans
           </div>
         </div>
       `;
@@ -4137,6 +4141,10 @@
         });
       });
 
+      modal.querySelectorAll("[data-xx-modal-history-range]").forEach(btn=>{
+        btn.addEventListener("click",()=>xxSetHistoryModalRange(btn.dataset.xxModalHistoryRange));
+      });
+
       document.addEventListener("keydown",e=>{
         if(e.key==="Escape" && xxHistoryModalState) xxCloseHistoryModal();
       });
@@ -4158,6 +4166,7 @@
       xxHistoryModalState={
         period,
         full,
+        recentCount:currentCount,
         start:Math.max(0,full.length-currentCount),
         end:full.length
       };
@@ -4178,6 +4187,21 @@
       document.body.classList.add("xx-history-modal-open");
 
       requestAnimationFrame(()=>xxRenderHistoryModal());
+    }
+
+    function xxSetHistoryModalRange(mode){
+      if(!xxHistoryModalState) return;
+      const state=xxHistoryModalState;
+      if(mode==="all"){
+        state.start=0;
+        state.end=state.full.length;
+      }else if(mode==="recent"){
+        state.end=state.full.length;
+        state.start=Math.max(0,state.end-state.recentCount);
+      }else{
+        return;
+      }
+      xxRenderHistoryModal();
     }
 
     function xxCloseHistoryModal(){
