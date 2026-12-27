@@ -42,6 +42,7 @@
     "ai_status.json",
     "x_signals_lab.json"
   ]);
+  const pageSentimentHistoryRequests = new Map();
 
   const SOURCES = Object.freeze({
     live: Object.freeze({
@@ -265,7 +266,21 @@
     const path = opts.cacheBust
       ? `${SOURCES.history.sentiment}?v=${Date.now()}`
       : SOURCES.history.sentiment;
-    return fetchJson(path, { required: opts.required !== false, cache: opts.cache || "no-cache" });
+    const requestOptions = {
+      required: opts.required !== false,
+      cache: opts.cache || "no-cache"
+    };
+
+    if(!opts.pageScope || opts.signal || opts.cacheBust){
+      if(opts.signal) requestOptions.signal = opts.signal;
+      return fetchJson(path, requestOptions);
+    }
+
+    const requestKey = JSON.stringify([path, requestOptions.cache, requestOptions.required]);
+    if(!pageSentimentHistoryRequests.has(requestKey)){
+      pageSentimentHistoryRequests.set(requestKey, fetchJson(path, requestOptions));
+    }
+    return pageSentimentHistoryRequests.get(requestKey);
   }
 
   async function loadDashboardDataLegacy(options){
