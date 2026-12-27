@@ -137,13 +137,20 @@ test("ribbon has six compact matching boxes; full-year retrieval is separate",()
  const ids=["0","1","2","3","below","total"];
  for(const id of ids)assert.ok(ribbon.includes('id="forecast-ytd-'+id+'"'));
  context.paint({bands:[19,10,9,5],below:40,total:83},"ready");
- assert.deepEqual(ids.map(k=>labels["forecast-ytd-"+k].textContent),["19","10","9","5","40","83"]);
+ assert.deepEqual(ids.map(k=>labels["forecast-ytd-"+k].textContent),[
+  "22.9% / QTY:19",
+  "12.0% / QTY:10",
+  "10.8% / QTY:9",
+  "6.0% / QTY:5",
+  "48.2% / QTY:40",
+  "100.0% / QTY:83"
+ ]);
  context.paint({bands:[0,0,0,0],below:0,total:0},"empty");
- assert.equal(labels["forecast-ytd-total"].textContent,"0");
+ assert.equal(labels["forecast-ytd-total"].textContent,"— / QTY:0");
  context.paint(null,"unavailable");
- assert.ok(ids.every(k=>labels["forecast-ytd-"+k].textContent==="—"));
+ assert.ok(ids.every(k=>labels["forecast-ytd-"+k].textContent==="— / QTY:—"));
  assert.ok(html.includes('flex-wrap:nowrap;overflow-x:auto'));
- assert.ok(html.includes('height:26px;flex:0 0 auto'));
+ assert.ok(html.includes('height:42px;line-height:1.1'));
  assert.ok(html.includes('ec-heading-forecast-narrow ec-forecast-column'));
  assert.ok(html.includes('accuracy.band:"ec-accuracy-below"'));
  assert.ok(html.includes('action:"psd_forecast_accuracy_v1"'));

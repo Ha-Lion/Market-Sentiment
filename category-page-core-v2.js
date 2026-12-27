@@ -4,6 +4,7 @@
    lazy, non-blocking category intelligence powered by existing published feeds. */
 (function(global){
   "use strict";
+let fullHistoryPromise=null;
 /* PublicSentimentDash Category Page Core v1
    Website Optimization Iteration 3
    Shared, behavior-preserving functions extracted from category pages.
@@ -294,6 +295,19 @@ function toggleCompare(name, checked, input){
       }
     }
 
+function loadFullCategoryHistory(){
+      if(historyData?.history_layer?.type!=="recent") return Promise.resolve(historyData);
+      if(!fullHistoryPromise){
+        const loader=global.PSDDataV2?.loadFullInstrumentHistory;
+        if(typeof loader!=="function") return Promise.reject(new Error("Full instrument history loader is unavailable."));
+        fullHistoryPromise=loader().then(data=>{
+          historyData=data;
+          return data;
+        }).finally(()=>{fullHistoryPromise=null;});
+      }
+      return fullHistoryPromise;
+    }
+
 function openCompareHistory(){
       if(selectedCompareNames.length !== 2) return;
 
@@ -307,7 +321,18 @@ function openCompareHistory(){
       document.body.style.overflow = "hidden";
 
       document.querySelectorAll(".history-period").forEach(btn => btn.classList.toggle("active", btn.dataset.period === "daily"));
-      renderHistory();
+      if(historyData?.history_layer?.type==="recent"){
+        const range=document.getElementById("historyRange");
+        if(range) range.textContent="Loading full available history…";
+        loadFullCategoryHistory().then(()=>{
+          if(layer?.classList.contains("open") && activeCompareNames.length===2) renderHistory();
+        }).catch(error=>{
+          console.error("Full comparison history could not be loaded:",error);
+          if(range) range.textContent="Full history is temporarily unavailable. Please try again.";
+        });
+      }else{
+        renderHistory();
+      }
     }
 
 function domainFromUrl(url){
@@ -703,7 +728,25 @@ function toggleChart(name){
   }
 }
 
-function openHistory(name){activeCompareNames=[];activeHistoryName=name;document.getElementById("historyLayer").classList.add("open");document.body.style.overflow="hidden";renderHistory()}
+function openHistory(name){
+      activeCompareNames=[];
+      activeHistoryName=name;
+      const layer=document.getElementById("historyLayer");
+      layer.classList.add("open");
+      document.body.style.overflow="hidden";
+      if(historyData?.history_layer?.type==="recent"){
+        const range=document.getElementById("historyRange");
+        if(range) range.textContent="Loading full available history…";
+        loadFullCategoryHistory().then(()=>{
+          if(layer.classList.contains("open") && activeHistoryName===name && !activeCompareNames.length) renderHistory();
+        }).catch(error=>{
+          console.error("Full instrument history could not be loaded:",error);
+          if(range) range.textContent="Full history is temporarily unavailable. Please try again.";
+        });
+        return;
+      }
+      renderHistory();
+    }
 
 function closeHistory(){clearCharts();document.getElementById("historyLayer").classList.remove("open");document.body.style.overflow="";activeCompareNames=[];selectedCompareNames=[];updateCompareVisuals()}
 
@@ -714,6 +757,12 @@ async function fetchOptionalJson(url, timeoutMs=30000){
       const timer = controller ? setTimeout(()=>controller.abort(), Math.max(1000, Number(timeoutMs) || 30000)) : null;
       try{
         if(!global.PSDDataV2?.fetchJson) return null;
+        if(url==="instrument_history_recent.json" && typeof global.PSDDataV2.loadRecentInstrumentHistory==="function"){
+          return await global.PSDDataV2.loadRecentInstrumentHistory({
+            cache:"no-cache",
+            signal:controller?controller.signal:null
+          });
+        }
         return await global.PSDDataV2.fetchJson(url,{required:false,cache:"no-cache",signal:controller?controller.signal:null});
       }catch(err){
         return null;
