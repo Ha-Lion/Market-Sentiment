@@ -3785,6 +3785,21 @@ select.lab-select.x-signals-select{
       return instrumentHistoryFullPromise;
     }
 
+    async function ensureFullHistoryForPeriod(period,button){
+      if((period!=="weekly" && period!=="monthly") || instrumentHistoryFull) return true;
+      if(button) button.disabled=true;
+      try{
+        await ensureFullInstrumentHistory();
+        return true;
+      }catch(error){
+        console.error("Full instrument history could not be loaded:",error);
+        showDeepToast("Full history unavailable. Please try again.");
+        return false;
+      }finally{
+        if(button) button.disabled=false;
+      }
+    }
+
     function ensureNewsLatestData(){
       if(newsLatestData) return Promise.resolve(newsLatestData);
       if(newsLatestLoadPromise) return newsLatestLoadPromise;
@@ -4032,18 +4047,7 @@ select.lab-select.x-signals-select{
       document.querySelectorAll("[data-period]").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.period === selectedPeriod);
         btn.onclick = async () => {
-          if(btn.dataset.period === "monthly" && !instrumentHistoryFull){
-            btn.disabled = true;
-            try{
-              await ensureFullInstrumentHistory();
-            }catch(error){
-              console.error("Full instrument history could not be loaded for monthly views:",error);
-              showDeepToast("Full history unavailable. Please try again.");
-              return;
-            }finally{
-              btn.disabled = false;
-            }
-          }
+          if(!await ensureFullHistoryForPeriod(btn.dataset.period,btn)) return;
           selectedPeriod = btn.dataset.period;
           renderAll();
         };
@@ -6451,7 +6455,8 @@ select.lab-select.x-signals-select{
           setSeriesData();
         });
         document.querySelectorAll("[data-svm-period]").forEach(button => {
-          button.addEventListener("click",() => {
+          button.addEventListener("click",async() => {
+            if(!await ensureFullHistoryForPeriod(button.dataset.svmPeriod,button)) return;
             state.period = button.dataset.svmPeriod;
             setSeriesData();
           });
