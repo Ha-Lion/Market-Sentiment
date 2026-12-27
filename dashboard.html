@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="site.css">
   <link rel="stylesheet" href="site-theme.css?v=20261125-darkcards1">
   <script src="sentiment-core.js?v=5"></script>
+  <script src="data-access-v2.js?v=history-layer-1"></script>
 
   <style>
     .lab-wrap{width:100%;max-width:none;margin:0;padding:7px 12px 22px;box-sizing:border-box;min-height:calc(100vh - 170px)}
@@ -3609,6 +3610,8 @@ select.lab-select.x-signals-select{
     let technicalData = null;
     let statusData = null;
     let instrumentHistoryData = null;
+    let instrumentHistoryFull = false;
+    let instrumentHistoryFullPromise = null;
     let newsLatestData = null;
     let newsLatestLoadPromise = null;
 
@@ -3751,6 +3754,35 @@ select.lab-select.x-signals-select{
         technical_version: "instrument_history_compact",
         technical
       } : null;
+    }
+
+    async function loadRecentInstrumentHistoryForDashboard(){
+      if(window.PSDDataV2?.loadRecentInstrumentHistory){
+        return window.PSDDataV2.loadRecentInstrumentHistory();
+      }
+      const response=await fetch("instrument_history_compact.json",{cache:"no-cache"});
+      if(!response.ok) throw new Error("Instrument history HTTP "+response.status);
+      return response.json();
+    }
+
+    function ensureFullInstrumentHistory(){
+      if(instrumentHistoryFull) return Promise.resolve(instrumentHistoryData);
+      if(!instrumentHistoryFullPromise){
+        const loader=window.PSDDataV2?.loadFullInstrumentHistory;
+        const request=loader
+          ? loader()
+          : fetch("instrument_history_compact.json",{cache:"no-cache"}).then(response=>{
+              if(!response.ok) throw new Error("Instrument history HTTP "+response.status);
+              return response.json();
+            });
+        instrumentHistoryFullPromise=request.then(data=>{
+          instrumentHistoryData=data;
+          instrumentHistoryFull=true;
+          window.dispatchEvent(new CustomEvent("psd-instrument-history-full-loaded",{detail:{history:data}}));
+          return data;
+        }).finally(()=>{instrumentHistoryFullPromise=null;});
+      }
+      return instrumentHistoryFullPromise;
     }
 
     function ensureNewsLatestData(){
@@ -3999,7 +4031,22 @@ select.lab-select.x-signals-select{
     function bindPeriodButtons(){
       document.querySelectorAll("[data-period]").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.period === selectedPeriod);
-        btn.onclick = () => { selectedPeriod = btn.dataset.period; renderAll(); };
+        btn.onclick = async () => {
+          if(btn.dataset.period === "monthly" && !instrumentHistoryFull){
+            btn.disabled = true;
+            try{
+              await ensureFullInstrumentHistory();
+            }catch(error){
+              console.error("Full instrument history could not be loaded for monthly views:",error);
+              showDeepToast("Full history unavailable. Please try again.");
+              return;
+            }finally{
+              btn.disabled = false;
+            }
+          }
+          selectedPeriod = btn.dataset.period;
+          renderAll();
+        };
       });
     }
     const deepWindows = [];
@@ -5353,11 +5400,11 @@ select.lab-select.x-signals-select{
     async function load(){
       try{
         await ensureXSignalsLabData();
-        const [configRes, res, statusRes, instrumentHistoryRes] = await Promise.all([
+        const [configRes, res, statusRes, historyPayload] = await Promise.all([
           fetch("assets_config.json",{cache:"no-cache"}).catch(() => null),
           fetch("dashboard_live.json",{cache:"no-cache"}).catch(() => null),
           fetch("status.json",{cache:"no-cache"}).catch(() => null),
-          fetch("instrument_history_compact.json",{cache:"no-cache"}).catch(() => null)
+          loadRecentInstrumentHistoryForDashboard()
         ]);
         if(configRes && configRes.ok){
           assetsConfigData = await configRes.json();
@@ -5365,7 +5412,8 @@ select.lab-select.x-signals-select{
         }
         if(res && res.ok) dashboardData = await res.json();
         if(statusRes && statusRes.ok) statusData = await statusRes.json();
-        if(instrumentHistoryRes && instrumentHistoryRes.ok) instrumentHistoryData = await instrumentHistoryRes.json();
+        if(historyPayload) instrumentHistoryData = historyPayload;
+        instrumentHistoryFull = instrumentHistoryData?.history_layer?.type !== "recent";
         technicalData = technicalSnapshotFromHistory(instrumentHistoryData);
         if(!technicalData){
           const techFallback = await fetch("technical_data.json",{cache:"no-cache"}).catch(() => null);
@@ -5429,6 +5477,13 @@ select.lab-select.x-signals-select{
         syncingCrosshair: false,
         linkedScaleMargin: .10
       };
+
+      window.addEventListener("psd-instrument-history-full-loaded",event=>{
+        const history=event.detail && event.detail.history;
+        if(!history || !Array.isArray(history.records)) return;
+        state.history=history;
+        if(state.instrument) setSeriesData();
+      });
 
       const FALLBACK_DISPLAY_NAMES = new Map(Object.entries({
         "S&P 500 / ES":"S&P 500",

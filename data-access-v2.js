@@ -56,6 +56,7 @@
     }),
     history: Object.freeze({
       instrumentCompact: "instrument_history_compact.json",
+      instrumentRecent: "instrument_history_recent.json",
       sentiment: "sentiment_history.json",
       dashboard: "dashboard_history.json"
     }),
@@ -218,6 +219,34 @@
     });
   }
 
+  async function loadRecentInstrumentHistory(options){
+    const opts = options || {};
+    let recent;
+    try{
+      recent = await fetchJson(SOURCES.history.instrumentRecent, {
+        cache: opts.cache || "no-cache",
+        signal: opts.signal
+      });
+    }catch(error){
+      if(!/returned HTTP 404\b/.test(String(error && error.message || error))) throw error;
+      return fetchVersionedJson(SOURCES.history.instrumentCompact);
+    }
+
+    if(
+      !recent ||
+      !Array.isArray(recent.records) ||
+      !recent.records.length ||
+      recent.history_layer?.type !== "recent"
+    ){
+      throw new Error("PSDDataV2: recent instrument history payload is malformed");
+    }
+    return recent;
+  }
+
+  async function loadFullInstrumentHistory(){
+    return fetchVersionedJson(SOURCES.history.instrumentCompact);
+  }
+
   async function loadTechnical(){
     return fetchJson(SOURCES.live.technical, { required: false, cache: "no-cache" });
   }
@@ -352,6 +381,8 @@
     loadPrioritySources,
     loadHomePage,
     loadDashboardBase,
+    loadRecentInstrumentHistory,
+    loadFullInstrumentHistory,
     loadTechnical,
     loadNewsLatest,
     loadXSignals,
