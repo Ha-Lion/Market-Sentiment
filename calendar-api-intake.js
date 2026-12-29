@@ -56,9 +56,10 @@ async function initAdmin(){
   const profile=await client.from("profiles").select("is_admin").eq("id",u.id).single();
   if(profile.error||profile.data?.is_admin!==true){admin.textContent="Owner access is required.";return;}
   controls.hidden=false;
-  try{await load();}catch{admin.textContent="Application backend is not installed or verified.";return;}
-  toggle.addEventListener("click",async()=>{if(!window.confirm(open?"Close intake?":"Open intake? Only proceed after server-side verification."))return;toggle.disabled=true;try{await rpc("psd_api_admin_set_intake_v1",{p_open:!open});await load();}catch{admin.textContent="Intake setting was not changed.";toggle.disabled=false;}});
-  $("psd-api-refresh").addEventListener("click",()=>load().catch(()=>{admin.textContent="Refresh unavailable.";}));
+  toggle.addEventListener("click",async()=>{if(toggle.disabled||!window.confirm(open?"Close intake?":"Open intake? Only proceed after server-side verification."))return;toggle.disabled=true;try{await rpc("psd_api_admin_set_intake_v1",{p_open:!open});await load();}catch{admin.textContent="Intake setting was not changed.";toggle.disabled=false;}});
+  const retry=async()=>{toggle.disabled=true;list.textContent="";try{await load();}catch{admin.textContent="Application backend is not installed or verified.";}};
+  $("psd-api-refresh").addEventListener("click",retry);
+  await retry();
  }catch{admin.textContent="Owner access could not be verified.";}
 }
 if(status)initApplication();if(admin)initAdmin();
