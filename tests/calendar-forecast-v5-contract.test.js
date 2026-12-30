@@ -104,11 +104,11 @@ test("CSV handles commas, quotes and newlines without changing the original reco
 
 test("published accuracy uses Release Final, not consensus, revised or research",()=>{
  const e={actual:100,ai_prediction:94,forecast:100,revised_actual:94,experimental_ai_prediction:100};
- assert.equal(C.formatForecastAccuracy(e),"94.00%");assert.equal(C.forecastAccuracy(e).band,1);
+ assert.equal(C.formatForecastAccuracy(e),"94.00%");assert.equal(C.forecastAccuracy(e).band,0);
  assert.equal(C.forecastAccuracy({...e,ai_prediction:null}),null);
 });
 test("exact accuracy thresholds, negative and zero values",()=>{
- for(const [actual,ai_prediction,accuracy,band] of [[100,100,100,0],[100,95,95,0],[100,94,94,1],[100,90,90,1],[100,89,89,2],[100,85,85,2],[100,84,84,3],[100,80,80,3],[100,79,79,-1],[-100,-95,95,0],[0,0,100,0],[0,1,0,-1],[1,-100,0,-1]]){
+ for(const [actual,ai_prediction,accuracy,band] of [[100,100,100,0],[100,90,90,0],[100,89,89,1],[100,80,80,1],[100,79,79,2],[100,70,70,2],[100,69,69,3],[100,60,60,3],[100,59,59,4],[100,50,50,4],[100,49,49,-1],[-100,-95,95,0],[0,0,100,0],[0,1,0,-1],[1,-100,0,-1]]){
   const r=C.forecastAccuracy({actual,ai_prediction});assert.equal(r.accuracy,accuracy);assert.equal(r.band,band);
  }
  for(const actual of [null,undefined,""," ","—","2%",true,Infinity])assert.equal(C.forecastAccuracy({actual,ai_prediction:2}),null);
@@ -117,35 +117,36 @@ test("exact accuracy thresholds, negative and zero values",()=>{
 test("YTD bands are exclusive, date bounded, deduplicated and reject conflicts",()=>{
  const e={...event,day:"2026-02-01",actual:100,ai_prediction:95};
  const row=(id,forecast,day=e.day)=>({...e,event_id:id.repeat(64),ai_prediction:forecast,day});
- const data=[e,{...e},row("b",90),row("c",85),row("d",80),row("e",79),row("f",null),row("1",100,"2025-12-31"),row("2",100,"2027-01-01"),row("3",100),row("3",99)];
+ const data=[e,{...e},row("b",85),row("c",75),row("d",65),row("e",55),row("4",45),row("f",null),row("1",100,"2025-12-31"),row("2",100,"2027-01-01"),row("3",100),row("3",99)];
  const s=C.forecastYtdSummary(data,"2026-01-01","2026-12-31");
- assert.deepEqual(JSON.parse(JSON.stringify(s)),{bands:[1,1,1,1],total:5,below:1,unscored:2,conflicts:1});
+ assert.deepEqual(JSON.parse(JSON.stringify(s)),{bands:[1,1,1,1,1],total:6,below:1,unscored:2,conflicts:1});
  assert.equal(C.forecastYtdSummary([e],"2026-01-01","2026-12-31").bands[0],1);
- assert.equal(C.forecastYtdSummary([{...e,ai_prediction:91}],"2026-01-01","2026-12-31").bands[1],1);
+ assert.equal(C.forecastYtdSummary([{...e,ai_prediction:81}],"2026-01-01","2026-12-31").bands[1],1);
 });
 test("CSV includes the same published accuracy as the cell",()=>{
  const [headers,row]=csv([{...event,actual:100,ai_prediction:95,revised_actual:80}]);
  assert.equal(row[headers.indexOf("Forecast Accuracy")],"95.00%");
 });
-test("ribbon has six compact matching boxes; full-year retrieval is separate",()=>{
- for(let i=0;i<4;i++){assert.ok(html.includes('id="forecast-ytd-'+i+'"'));assert.ok(html.includes("ec-accuracy-"+i));}
+test("ribbon has seven compact matching boxes; full-year retrieval is separate",()=>{
+ for(let i=0;i<5;i++){assert.ok(html.includes('id="forecast-ytd-'+i+'"'));assert.ok(html.includes("ec-accuracy-"+i));}
  assert.ok(html.includes('PSD Forecasting Accuracy YTD'));
  const ribbon=html.match(/<section class="ec-accuracy-ribbon"[\s\S]*?<\/section>/)[0];
- assert.equal([...ribbon.matchAll(/class="ec-accuracy-count /g)].length,6);
+ assert.equal([...ribbon.matchAll(/class="ec-accuracy-count /g)].length,7);
  const labels={};const context={document:{getElementById:id=>labels[id]??=({}),querySelector:()=>null}};
  vm.runInNewContext(extract("paintForecastYtd")+"\nthis.paint=paintForecastYtd;",context);
- const ids=["0","1","2","3","below","total"];
+ const ids=["0","1","2","3","4","below","total"];
  for(const id of ids)assert.ok(ribbon.includes('id="forecast-ytd-'+id+'"'));
- context.paint({bands:[19,10,9,5],below:40,total:83},"ready");
+ context.paint({bands:[19,10,9,5,10],below:30,total:83},"ready");
  assert.deepEqual(ids.map(k=>labels["forecast-ytd-"+k].textContent),[
   "22.9% / QTY:19",
   "12.0% / QTY:10",
   "10.8% / QTY:9",
   "6.0% / QTY:5",
-  "48.2% / QTY:40",
+  "12.0% / QTY:10",
+  "36.1% / QTY:30",
   "100.0% / QTY:83"
  ]);
- context.paint({bands:[0,0,0,0],below:0,total:0},"empty");
+ context.paint({bands:[0,0,0,0,0],below:0,total:0},"empty");
  assert.equal(labels["forecast-ytd-total"].textContent,"— / QTY:0");
  context.paint(null,"unavailable");
  assert.ok(ids.every(k=>labels["forecast-ytd-"+k].textContent==="— / QTY:—"));
