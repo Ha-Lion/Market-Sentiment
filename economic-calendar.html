@@ -840,6 +840,8 @@
   .ec-page .ec-table tbody tr>td.ec-accuracy-cell.ec-accuracy-2{background:#fff0a6!important;color:#243447!important;}
   .ec-page .ec-accuracy-count.ec-accuracy-3,
   .ec-page .ec-table tbody tr>td.ec-accuracy-cell.ec-accuracy-3{background:#ffd1a1!important;color:#243447!important;}
+  .ec-page .ec-accuracy-count.ec-accuracy-4,
+  .ec-page .ec-table tbody tr>td.ec-accuracy-cell.ec-accuracy-4{background:#f4c8c8!important;color:#243447!important;}
   .ec-page .ec-accuracy-count.ec-accuracy-below,
   .ec-page .ec-table tbody tr>td.ec-accuracy-cell.ec-accuracy-below{background:#e5e7eb!important;color:#243447!important;}
   .ec-page .ec-accuracy-count.ec-accuracy-total{background:#f8f5eb!important;color:#243447!important;}
@@ -1110,12 +1112,13 @@
 
       <section class="ec-accuracy-ribbon" aria-label="Year-to-date PSD forecasting accuracy" title="Year-to-date counts of unique retained pre-release research or published forecasts compared with Release Final, across all calendar filters. Research accuracy is not independently certified.">
         <span class="ec-accuracy-heading">PSD Forecasting Accuracy YTD <span id="forecast-ytd-year" hidden></span></span>
-        <span class="ec-accuracy-count ec-accuracy-0" title="Relative error 0–5%"><span class="ec-accuracy-label">95–100%</span><strong id="forecast-ytd-0">—</strong></span>
-        <span class="ec-accuracy-count ec-accuracy-1" title="Relative error over 5–10%"><span class="ec-accuracy-label">90–&lt;95%</span><strong id="forecast-ytd-1">—</strong></span>
-        <span class="ec-accuracy-count ec-accuracy-2" title="Relative error over 10–15%"><span class="ec-accuracy-label">85–&lt;90%</span><strong id="forecast-ytd-2">—</strong></span>
-        <span class="ec-accuracy-count ec-accuracy-3" title="Relative error over 15–20%"><span class="ec-accuracy-label">80–&lt;85%</span><strong id="forecast-ytd-3">—</strong></span>
-        <span class="ec-accuracy-count ec-accuracy-below" title="Accuracy below 80%"><span class="ec-accuracy-label">&lt;80%</span><strong id="forecast-ytd-below">—</strong></span>
-        <span class="ec-accuracy-count ec-accuracy-total" title="Total evaluated YTD forecasts with Release Final, including below 80%"><span class="ec-accuracy-label">Total YTD</span><strong id="forecast-ytd-total">—</strong></span>
+        <span class="ec-accuracy-count ec-accuracy-0" title="Relative error 0–10%"><span class="ec-accuracy-label">90–100%</span><strong id="forecast-ytd-0">—</strong></span>
+        <span class="ec-accuracy-count ec-accuracy-1" title="Relative error over 10–20%"><span class="ec-accuracy-label">80–&lt;90%</span><strong id="forecast-ytd-1">—</strong></span>
+        <span class="ec-accuracy-count ec-accuracy-2" title="Relative error over 20–30%"><span class="ec-accuracy-label">70–&lt;80%</span><strong id="forecast-ytd-2">—</strong></span>
+        <span class="ec-accuracy-count ec-accuracy-3" title="Relative error over 30–40%"><span class="ec-accuracy-label">60–&lt;70%</span><strong id="forecast-ytd-3">—</strong></span>
+        <span class="ec-accuracy-count ec-accuracy-4" title="Relative error over 40–50%"><span class="ec-accuracy-label">50–&lt;60%</span><strong id="forecast-ytd-4">—</strong></span>
+        <span class="ec-accuracy-count ec-accuracy-below" title="Accuracy below 50%"><span class="ec-accuracy-label">&lt;50%</span><strong id="forecast-ytd-below">—</strong></span>
+        <span class="ec-accuracy-count ec-accuracy-total" title="Total evaluated YTD forecasts with Release Final, including below 50%"><span class="ec-accuracy-label">Total YTD</span><strong id="forecast-ytd-total">—</strong></span>
         <span id="forecast-ytd-note" class="ec-accuracy-note" role="status" hidden>Waiting for retained forecast/actual pairs</span>
       </section>
       </div>
@@ -1237,7 +1240,7 @@
   <script src="glossary.js?v=1" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-client.js?v=20261211-calendar-cache" defer></script>
-  <script src="calendar-data-v5.js?v=9-live-refresh"></script>
+  <script src="calendar-data-v5.js?v=10-accuracy-bands"></script>
   <script src="calendar-indicator-news.js?v=3"></script>
 
   <script>
@@ -2760,7 +2763,7 @@
     }
     function paintForecastYtd(result,note){
       const formatYtdCount=n=>result?(result.total>0?(100*n/result.total).toFixed(1)+"%":"—")+" / QTY:"+n:"— / QTY:—";
-      for(let i=0;i<4;i++)document.getElementById("forecast-ytd-"+i).textContent=formatYtdCount(result?.bands[i]);
+      for(let i=0;i<5;i++)document.getElementById("forecast-ytd-"+i).textContent=formatYtdCount(result?.bands[i]);
       document.getElementById("forecast-ytd-below").textContent=formatYtdCount(result?.below);
       document.getElementById("forecast-ytd-total").textContent=formatYtdCount(result?.total);
       document.getElementById("forecast-ytd-note").textContent=note;
@@ -2791,7 +2794,7 @@
         const result=CalendarData.forecastYtdSummary([...next.values()],start,today);
         const changed=!CalendarData.sameRows([...forecastAccuracyPairs.values()],[...next.values()]);
         forecastAccuracyPairs=next;forecastYtdResult=result;
-        paintForecastYtd(result,(result.total?result.total+" evaluated · "+result.below+" below 80%":"No completed forecast/actual pairs yet")+" · retained records · research not certified");
+        paintForecastYtd(result,(result.total?result.total+" evaluated · "+result.below+" below 50%":"No completed forecast/actual pairs yet")+" · retained records · research not certified");
         if(changed)render();
       }catch(err){
         if(forecastYtdRequest===controller){
