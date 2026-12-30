@@ -807,11 +807,17 @@
   /* Fit all compact columns to their content; only Event and 12M History grow. */
   .ec-page .ec-table{table-layout:auto;min-width:0;width:100%;}
   @media screen and (max-width:768px){.ec-page .ec-table{min-width:1180px;}}
-  .ec-page .ec-table col:not(.ec-col-event):not(.ec-col-history){width:1%;}
-  .ec-page .ec-table col.ec-col-event{width:55%;}
-  .ec-page .ec-table col.ec-col-history{width:45%;}
-  .ec-page .ec-table th.ec-event-heading,.ec-page .ec-table td.ec-event{min-width:180px;}
-  .ec-page .ec-table th.ec-history-column-heading,.ec-page .ec-table td.ec-history-cell{min-width:140px;}
+  .ec-page .ec-table col:not(.ec-col-event):not(.ec-col-history):not(.ec-col-category):not(.ec-col-assets):not(.ec-col-unit){width:1%;}
+  .ec-page .ec-table col.ec-col-event{width:48%;}
+  .ec-page .ec-table col.ec-col-history{width:38%;}
+  .ec-page .ec-table col.ec-col-category{width:8%;}
+  .ec-page .ec-table col.ec-col-assets{width:6%;}
+  .ec-page .ec-table col.ec-col-unit{width:.7%;}
+  .ec-page .ec-table .ec-category-heading,.ec-page .ec-table .ec-category-cell{min-width:95px;}
+  .ec-page .ec-table .ec-assets-heading,.ec-page .ec-table .ec-assets-cell{min-width:100px;}
+  .ec-page .ec-table .ec-unit-heading,.ec-page .ec-table .ec-unit-cell{padding-left:3px;padding-right:3px;}
+  .ec-page .ec-table th.ec-event-heading,.ec-page .ec-table td.ec-event{min-width:165px;}
+  .ec-page .ec-table th.ec-history-column-heading,.ec-page .ec-table td.ec-history-cell{min-width:125px;}
   /* Wrap multiword headers and keep numeric values readable in compact cells. */
   .ec-page .ec-table thead th{width:auto;white-space:normal;line-height:1.25;letter-spacing:.02em;}
   .ec-page .ec-table th.ec-heading-compact{padding-left:4px!important;padding-right:4px!important;}
@@ -885,8 +891,8 @@
   .ec-page .ec-table td.ec-assets-cell{overflow-wrap:anywhere;}
   .ec-page .ec-table td.ec-assets-cell .ec-chip{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;}
   .ec-page .ec-table td.ec-meta-cell,.ec-page .ec-table td.value{overflow-wrap:normal;}
-  .ec-page .ec-table tbody tr:not(.ec-day-row)>td:not(.ec-event):not(.ec-history-cell):not(.ec-assets-cell):not(:nth-child(5)){white-space:nowrap!important;}
-  .ec-page .ec-table td:nth-child(5){white-space:normal!important;overflow-wrap:normal;}
+  .ec-page .ec-table tbody tr:not(.ec-day-row)>td:not(.ec-event):not(.ec-history-cell):not(.ec-assets-cell):not(.ec-category-cell){white-space:nowrap!important;}
+  .ec-page .ec-table td.ec-category-cell{white-space:normal!important;overflow-wrap:normal;}
   .ec-page .ec-table td.ec-event .ec-event-link{max-width:100%;overflow-wrap:anywhere;}
   .ec-page .ec-table td.ec-history-cell .ec-spark{min-width:0;max-width:100%;}
   .ec-page .ec-table td.ec-assets-cell .ec-chip{overflow-wrap:normal;}
@@ -1126,15 +1132,43 @@
       <div class="ec-table-wrap">
         <table class="ec-table">
           <colgroup>
-            <col class="ec-col-psdid"><col class="ec-col-time"><col class="ec-col-frequency"><col class="ec-col-country"><col class="ec-col-category"><col class="ec-col-impact">
-            <col class="ec-col-event"><col class="ec-col-unit"><col class="ec-col-previous">
-            <col class="ec-col-api-forecast"><col class="ec-col-actual"><col class="ec-col-revised"><col class="ec-col-ai-forecast"><col class="ec-col-forecast-accuracy">
-            <col class="ec-col-assets"><col class="ec-col-history"><col class="ec-col-actions">
+              <col class="ec-col-psdid">
+              <col class="ec-col-country">
+              <col class="ec-col-time">
+              <col class="ec-col-impact">
+              <col class="ec-col-event">
+              <col class="ec-col-frequency">
+              <col class="ec-col-unit">
+              <col class="ec-col-previous">
+              <col class="ec-col-api-forecast">
+              <col class="ec-col-actual">
+              <col class="ec-col-revised">
+              <col class="ec-col-ai-forecast">
+              <col class="ec-col-forecast-accuracy">
+              <col class="ec-col-category">
+              <col class="ec-col-assets">
+              <col class="ec-col-history">
+              <col class="ec-col-actions">
           </colgroup>
           <thead>
             <tr>
-              <th class="ec-heading-compact">PSD ID</th><th class="ec-heading-compact">Time</th><th class="ec-heading-compact">Frequency</th><th class="ec-heading-compact">Ctry</th><th class="ec-heading-compact">Category</th><th>Impact</th><th class="ec-event-heading">Event</th>
-              <th class="ec-heading-compact">Unit</th><th class="ec-heading-compact">Previous</th><th class="ec-heading-forecast-narrow" title="API forecast supplied through the Calendar feed">Other<br>Forecasts</th><th class="ec-heading-compact">Release<br>Final</th><th class="ec-heading-compact">Revised<br>Actual</th><th class="ec-heading-forecast-narrow ec-forecast-column" title="PSD AI forecasts may include unverified Kaggle research estimates; see value details">PSD AI<br>Forecast</th><th class="ec-heading-forecast-narrow ec-forecast-column" title="100% minus absolute relative error against Release Final; retained pre-release or published forecasts; research accuracy not certified">PSD Forecast<br>Accuracy</th><th class="ec-heading-compact">Relevant<br>Assets</th><th class="ec-history-column-heading">Historical Data</th><th>Actions</th>
+              <th class="ec-heading-compact">PSD ID</th>
+              <th class="ec-heading-compact">CTRY</th>
+              <th class="ec-heading-compact">Time</th>
+              <th>Impact</th>
+              <th class="ec-event-heading">Event</th>
+              <th class="ec-heading-compact">Frequency</th>
+              <th class="ec-heading-compact ec-unit-heading">Unit</th>
+              <th class="ec-heading-compact">Previous</th>
+              <th class="ec-heading-forecast-narrow" title="API forecast supplied through the Calendar feed">Other<br>Forecasts</th>
+              <th class="ec-heading-compact">Release<br>Final</th>
+              <th class="ec-heading-compact">Revised<br>Actual</th>
+              <th class="ec-heading-forecast-narrow ec-forecast-column" title="PSD AI forecasts may include unverified Kaggle research estimates; see value details">PSD AI<br>Forecast</th>
+              <th class="ec-heading-forecast-narrow ec-forecast-column" title="100% minus absolute relative error against Release Final; retained pre-release or published forecasts; research accuracy not certified">PSD Forecast<br>Accuracy</th>
+              <th class="ec-heading-compact ec-category-heading">Category</th>
+              <th class="ec-heading-compact ec-assets-heading">Relevant<br>Assets</th>
+              <th class="ec-history-column-heading">Historical Data</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody id="calendar-body">
@@ -1240,7 +1274,7 @@
   <script src="glossary.js?v=1" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="supabase-client.js?v=20261211-calendar-cache" defer></script>
-  <script src="calendar-data-v5.js?v=10-accuracy-bands"></script>
+  <script src="calendar-data-v5.js?v=11-archive-match"></script>
   <script src="calendar-indicator-news.js?v=3"></script>
 
   <script>
@@ -1331,10 +1365,39 @@
 
 
     const EVENT_GLOSSARY = [
+      {re:/industrial production forecast/i,title:"Industrial production outlook",text:"A survey or projection of industrial output in a future reference period, not the realized production result."},
+      {re:/industrial production|manufacturing production|factory output/i,title:"Industrial output",text:"Measures output from factories, mines and utilities as defined by the publisher. Changes help track real activity and the business cycle."},
+      {re:/cftc.*(?:position|commitment)/i,title:"Trader positioning",text:"The net long minus short reported futures positions for the specified trader group and contract. It measures positioning, not the underlying asset price."},
+      {re:/\b(?:bill|note|bond|gilt|bund) auction\b/i,title:"Government debt auction",text:"Reports the outcome of the specified government debt sale. Where the unit is percent, consult the publisher for the precise auction yield convention; yields reflect funding costs and demand."},
+      {re:/federal fund[s]? effective rate|bank prime loan rate|sofr|sonia|overnight.*rate/i,title:"Observed interest rate",text:"An observed lending or money-market benchmark, distinct from a central-bank policy decision. It reflects short-term financing conditions."},
+      {re:/balance sheet|reserve balances/i,title:"Central bank balance sheet",text:"Reports the stock of central-bank assets, liabilities or reserve balances indicated by the series. Changes may help assess liquidity conditions."},
+      {re:/house price|home price|\bhpi\b/i,title:"House prices",text:"Tracks residential property prices for the specified geographic area and methodology. Changes indicate housing-market price pressure, not the number of transactions."},
+      {re:/retail inventor|wholesale inventor|business inventor/i,title:"Business inventories",text:"Measures goods held in stock by the specified retail, wholesale or business sector. Inventory growth can reflect demand changes or restocking."},
+      {re:/goods trade deficit|goods trade balance|trade balance/i,title:"Trade balance",text:"Measures exports less imports of the stated goods or services scope. A deficit means imports exceed exports."},
+      {re:/dallas fed|richmond fed|empire state|philly fed|business activity index|business confidence|consumer confidence|consumer sentiment/i,title:"Economic survey",text:"Measures the reported sentiment, activity or components of a business or consumer survey. The scale and neutral point depend on the publisher; changes can signal shifts in demand or activity."},
+      {re:/natural gas storage/i,title:"Natural gas storage",text:"Tracks the reported change in working natural gas held in storage. Changes reflect the balance of supply and demand."},
+      {re:/refinery utilization/i,title:"Refinery utilization",text:"Measures refinery operating capacity in use. Changes provide information about petroleum processing activity."},
+      {re:/\b(?:oil|gasoline|distillate|heating oil|petroleum)\b.*(?:stock|inventor|production|import)/i,title:"Energy statistics",text:"Tracks the specified petroleum stock, production or import measure, as named. It helps describe physical supply and demand; these are distinct measurements."},
+      {re:/rig count/i,title:"Drilling activity",text:"Counts active drilling rigs in the stated scope, an indicator of exploration and production activity."},
+      {re:/money supply|monetary aggregate|\bM[1234]\b/i,title:"Money supply",text:"Measures the stock or growth of money within the specified monetary aggregate. The exact components depend on the national definition."},
+      {re:/household loan|corporation loans|private sector (?:loan|credit)|bank lending|housing credit/i,title:"Credit and lending",text:"Reports lending outstanding or growth for the specified borrower group. It helps track credit conditions and demand for financing."},
+      {re:/summary of opinions|meeting minutes|monetary policy statement|speech/i,title:"Policy communication",text:"A qualitative central-bank communication about policy, economic conditions or deliberations. It is not necessarily a numerical release."},
+      {re:/jobless claims|unemployment claims/i,title:"Unemployment benefit claims",text:"Initial claims measure new filings; continuing claims measure ongoing claims for benefits. A four-week average smooths weekly volatility."},
+      {re:/employment change|employment level|employment & unemployment|payroll/i,title:"Employment",text:"Reports the specified employment, jobs or payroll measure; distinguish the level, change and rate. It indicates labor-market conditions."},
+      {re:/wages|earnings|labour cost|labor cost/i,title:"Labor costs and earnings",text:"Measures the named earnings or labor-cost series, useful for assessing household income and wage pressure."},
+      {re:/core.*(?:cpi|consumer price)|\bhicp\b/i,title:"Consumer price inflation",text:"Tracks consumer price changes using the specified population and basket. Core measures exclude designated volatile components; harmonised measures use harmonised definitions."},
+      {re:/pce.*price|personal consumption expenditures.*price/i,title:"PCE prices",text:"Tracks prices of goods and services bought by or for households, distinct from the spending level."},
+      {re:/personal spending|personal consumption expenditure|household spending/i,title:"Household expenditure",text:"Measures personal or household consumption expenditure. Whether it is nominal or real depends on the named series."},
+      {re:/exports?|imports?/i,title:"International trade",text:"Measures the named export or import flow for the stated scope. Values, volumes and growth rates are distinct."},
+      {re:/current account/i,title:"Current account",text:"Measures net trade in goods and services together with primary and secondary income flows."},
+      {re:/budget balance|government deficit|fiscal balance|public debt/i,title:"Public finances",text:"Reports the specified fiscal balance or debt measure. A budget balance is a flow; debt is an outstanding stock."},
+      {re:/durable goods|factory orders|manufacturing orders/i,title:"Manufacturing orders",text:"Measures new orders for the stated goods or manufacturing scope, a signal of future production demand."},
+      {re:/capacity utilization/i,title:"Capacity utilization",text:"Measures the percentage of productive capacity being used, where defined by the publisher."},
+      {re:/construction spending|construction output/i,title:"Construction activity",text:"Reports the value or volume of construction activity as specified. It helps track investment and building demand."},
       {re:/consumer price|cpi/i,title:"Consumer Price Index (CPI)",text:"Measures changes in prices paid by consumers. Markets watch it closely for inflation pressure and possible central-bank policy changes."},
       {re:/producer price|ppi/i,title:"Producer Price Index (PPI)",text:"Tracks price changes received by producers. It can offer an early signal of inflation moving through the supply chain."},
-      {re:/pce/i,title:"PCE Price Index",text:"A U.S. inflation measure based on personal consumption expenditures. The Federal Reserve closely follows the core PCE measure."},
-      {re:/nonfarm payroll|payroll/i,title:"Nonfarm Payrolls",text:"Monthly U.S. employment change excluding farm workers and a few other categories. It is one of the most closely watched labor-market releases."},
+      {re:/pce price/i,title:"PCE Price Index",text:"A U.S. inflation measure based on personal consumption expenditures. The Federal Reserve closely follows the core PCE measure."},
+      {re:/nonfarm payroll/i,title:"Nonfarm Payrolls",text:"Monthly U.S. employment change excluding farm workers and a few other categories. It is one of the most closely watched labor-market releases."},
       {re:/unemployment/i,title:"Unemployment Rate",text:"The share of the labor force that is unemployed and actively seeking work."},
       {re:/jobless claims|unemployment claims/i,title:"Jobless Claims",text:"Weekly U.S. filings for unemployment benefits. They provide a timely view of labor-market conditions."},
       {re:/jolts|job openings/i,title:"JOLTS Job Openings",text:"Measures U.S. job vacancies and labor-market turnover, including hires and quits."},
@@ -1343,16 +1406,29 @@
       {re:/interest rate|rate decision|fomc|fed funds/i,title:"Central Bank Rate Decision",text:"A central bank decision on its policy interest rate. Markets focus on both the decision and guidance about future policy."},
       {re:/retail sales/i,title:"Retail Sales",text:"Measures consumer spending at retail businesses and is an important indicator of household demand."},
       {re:/home sales|housing starts|building permits/i,title:"Housing Activity",text:"Measures activity in residential real estate and construction, which can reflect consumer demand, financing conditions and economic momentum."},
-      {re:/crude oil|oil inventories|eia/i,title:"Crude Oil Inventories",text:"Measures changes in commercial crude-oil stockpiles. Unexpected changes can influence oil prices and energy markets."},
+      {re:/crude oil inventories/i,title:"Crude Oil Inventories",text:"Measures changes in commercial crude-oil stockpiles. Unexpected changes can influence oil prices and energy markets."},
       {re:/trade balance/i,title:"Trade Balance",text:"The difference between the value of a country’s exports and imports over a period."}
     ];
 
     // Educational glossary: never used for identity, values or classification.
     function glossaryFor(e){
-      if(feedText(e?.definition)!=="")return {title:calendarEventDisplayName(e),text:feedText(e.definition)};
-      const hit=EVENT_GLOSSARY.find(x=>x.re.test(feedText(e?.event)));
-      return hit?{title:hit.title,text:"General educational explanation: "+hit.text}:
-        {title:calendarEventDisplayName(e),text:"No definition supplied for this indicator."};
+      const name=calendarEventDisplayName(e), supplied=feedText(e?.definition), label=feedText(e?.event);
+      const hit=EVENT_GLOSSARY.find(x=>x.re.test(label));
+      const details=[];
+      if(supplied)details.push(supplied);
+      if(hit&&(!supplied||supplied.length<180))details.push("General educational explanation: "+hit.text);
+      if(!supplied&&!hit)details.push("No publisher definition is supplied for this specific indicator; its precise methodology is not established here.");
+      const notes=[];
+      if(/\bMoM\b/i.test(label))notes.push("MoM compares with the preceding month.");
+      if(/\bYoY\b/i.test(label))notes.push("YoY compares with the corresponding period one year earlier.");
+      if(/\bQoQ\b/i.test(label))notes.push("QoQ compares with the preceding quarter.");
+      if(/\bNSA\b/i.test(label))notes.push("NSA means not seasonally adjusted.");
+      else if(/\bSA\b/i.test(label))notes.push("SA means seasonally adjusted.");
+      if(/\(P\)|\bprelim(?:inary)?\b/i.test(label))notes.push("Preliminary figures may be revised later.");
+      const metadata=[["Frequency",e?.frequency],["Unit",e?.unit],["Category",e?.category]].filter(([,v])=>feedText(v)!=="").map(([k,v])=>k+": "+feedText(v));
+      if(metadata.length)notes.push(metadata.join("; ")+".");
+      if(notes.length)details.push(notes.join(" "));
+      return {title:name,text:details.join(" ")};
     }
 
     let currentRange = "week";
@@ -2118,31 +2194,32 @@
         const officialAi=CalendarData.aiPrediction(e);
         const experimentalAi=CalendarData.experimentalAiPrediction(e);
         const retainedAi=CalendarData.retainedForecast(e,forecastAccuracyPairs);
-        const showExperimental=officialAi==null&&(experimentalAi!=null||retainedAi!=null);
-        const aiValue=officialAi??retainedAi??experimentalAi;
+        const archiveKind=retainedAi!=null?forecastAccuracyPairs.get(e.psdid+":"+e.event_id)?.kind:null;
+        const showExperimental=officialAi==null&&(experimentalAi!=null||archiveKind==="RETAINED_RESEARCH");
+        const aiValue=retainedAi??officialAi??experimentalAi;
         const accuracy=CalendarData.forecastAccuracy(e,retainedAi);
         html+=`
           <tr class="${d && !eventUpcoming(e,now)?'ec-past-row':''}" data-ec-row-key="event:${esc(eventUIKey(e))}">
             <td class="ec-meta-cell">${formatValue(e.psdid)}</td>
-            <td class="ec-time">${esc(eventTimeText(e))}</td>
-            <td class="ec-meta-cell">${formatValue(e.frequency)}</td>
-            <td class="ec-country-cell"><span class="ec-country" title="${esc(c.name)}">${flagMarkup(c.flag,c.name)}<strong>${esc(c.code||"—")}</strong></span></td>
-            <td class="ec-meta-cell"${feedText(e.category)===""?' title="Category not yet supplied by Beeks"':""}>${formatValue(e.category)}</td>
-            <td><span class="impact ${impact}">${esc(impactLabel(e))}</span></td>
-            <td class="ec-event">
+              <td class="ec-country-cell"><span class="ec-country" title="${esc(c.name)}">${flagMarkup(c.flag,c.name)}<strong>${esc(c.code||"—")}</strong></span></td>
+              <td class="ec-time">${esc(eventTimeText(e))}</td>
+              <td><span class="impact ${impact}">${esc(impactLabel(e))}</span></td>
+              <td class="ec-event">
               <button class="ec-event-link" type="button" data-open-event="${esc(eventUIKey(e))}">${esc(calendarEventDisplayName(e))}</button>
               <button class="psd-glossary-info" type="button" aria-label="Explain this economic event" aria-expanded="false" data-economic-glossary="${esc(eventUIKey(e))}">i</button>
             </td>
-            <td class="ec-meta-cell">${formatValue(feedText(e.unit).toUpperCase())}</td>
-            <td class="value muted"${economicValueLabel(e.previous,"Previous",e)}>${formatValue(e.previous)}</td>
-            <td class="value"${economicValueLabel(CalendarData.apiForecast(e),"Other Forecasts",e)}>${formatValue(CalendarData.apiForecast(e))}</td>
-            <td class="value ${actualClass(e)}"${economicValueLabel(e.actual,"Actual",e)}>${narrativeActualDetails(e)?`<button class="ec-report-detail-link" type="button" data-open-event="${esc(eventUIKey(e))}" aria-label="Open exact supplied value">Details</button>`:formatValue(e.actual)}</td>
-            <td class="value"${economicValueLabel(CalendarData.revisedActual(e),"Revised Actual",e)}>${formatValue(CalendarData.revisedActual(e))}</td>
-            <td class="value muted ec-forecast-pending"${economicValueLabel(aiValue,retainedAi!=null?"Retained pre-release AI Forecast":showExperimental?"Research AI Forecast":"PSD AI Forecast",e)}>${esc(CalendarData.formatAiForecast(aiValue))}</td>
-            <td class="value ec-accuracy-cell ${accuracy?(accuracy.band>=0?"ec-accuracy-"+accuracy.band:"ec-accuracy-below"):"muted"}" title="${accuracy?(Number.isFinite(accuracy.error)?"Absolute relative error: "+accuracy.error.toFixed(2)+"%":"Nonzero forecast against zero actual: scored 0%")+" | "+(retainedAi!=null?"Retained pre-release research forecast; accuracy not certified":"Published forecast; vintage not certified"):"Awaiting a retained or published numeric PSD AI forecast and Release Final"}">${esc(CalendarData.formatForecastAccuracy(e,retainedAi)||"—")}</td>
-            <td class="ec-assets-cell"><div class="ec-assets">${assets.map(a=>`<span class="ec-chip">${esc(a)}</span>`).join("")||'<span class="muted" title="No authoritative relevant-asset mapping supplied">—</span>'}</div></td>
-            <td class="ec-history-cell"><span class="ec-spark-empty" data-spark-event="${esc(eventUIKey(e))}">…</span></td>
-            <td class="ec-actions-cell">
+              <td class="ec-meta-cell">${formatValue(e.frequency)}</td>
+              <td class="ec-meta-cell ec-unit-cell">${formatValue(feedText(e.unit).toUpperCase())}</td>
+              <td class="value muted"${economicValueLabel(e.previous,"Previous",e)}>${formatValue(e.previous)}</td>
+              <td class="value"${economicValueLabel(CalendarData.apiForecast(e),"Other Forecasts",e)}>${formatValue(CalendarData.apiForecast(e))}</td>
+              <td class="value ${actualClass(e)}"${economicValueLabel(e.actual,"Actual",e)}>${narrativeActualDetails(e)?`<button class="ec-report-detail-link" type="button" data-open-event="${esc(eventUIKey(e))}" aria-label="Open exact supplied value">Details</button>`:formatValue(e.actual)}</td>
+              <td class="value"${economicValueLabel(CalendarData.revisedActual(e),"Revised Actual",e)}>${formatValue(CalendarData.revisedActual(e))}</td>
+              <td class="value muted ec-forecast-pending"${economicValueLabel(aiValue,archiveKind==="PUBLISHED"?"Archived published AI Forecast":retainedAi!=null?"Retained pre-release AI Forecast":showExperimental?"Research AI Forecast":"PSD AI Forecast",e)}>${esc(CalendarData.formatAiForecast(aiValue))}</td>
+              <td class="value ec-accuracy-cell ${accuracy?(accuracy.band>=0?"ec-accuracy-"+accuracy.band:"ec-accuracy-below"):"muted"}" title="${accuracy?(Number.isFinite(accuracy.error)?"Absolute relative error: "+accuracy.error.toFixed(2)+"%":"Nonzero forecast against zero actual: scored 0%")+" | "+(archiveKind==="RETAINED_RESEARCH"?"Retained pre-release research forecast; accuracy not certified":"Published forecast; vintage not certified"):(feedText(e.actual)===""?"Awaiting Release Final":experimentalAi!=null?"Research forecast not eligible for verified scoring":"No matching numeric published or retained pre-release forecast")}">${esc(CalendarData.formatForecastAccuracy(e,retainedAi)||"—")}</td>
+              <td class="ec-meta-cell ec-category-cell"${feedText(e.category)===""?' title="Category not yet supplied by Beeks"':""}>${formatValue(e.category)}</td>
+              <td class="ec-assets-cell"><div class="ec-assets">${assets.map(a=>`<span class="ec-chip">${esc(a)}</span>`).join("")||'<span class="muted" title="No authoritative relevant-asset mapping supplied">—</span>'}</div></td>
+              <td class="ec-history-cell"><span class="ec-spark-empty" data-spark-event="${esc(eventUIKey(e))}">…</span></td>
+              <td class="ec-actions-cell">
               <div class="ec-event-actions">
                 <button class="ec-icon-btn" type="button" title="Add to calendar" aria-label="Add to calendar" data-action="calendar" data-event-id="${esc(eventUIKey(e))}">📅</button>
                 <button class="ec-icon-btn" type="button" title="Email reminder using your saved reminder time" aria-label="Email reminder" aria-pressed="false" data-action="email" data-event-id="${esc(eventUIKey(e))}">✉</button>

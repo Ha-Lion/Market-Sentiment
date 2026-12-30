@@ -48,19 +48,19 @@ test("conditional refresh requires forecast-aware version",()=>{const d={...payl
 test("Calendar has 17 aligned columns in the requested order",()=>{
  const headers=[...html.match(/<thead>[\s\S]*?<\/thead>/)[0].matchAll(/<th(?:\s[^>]*)?>([\s\S]*?)<\/th>/g)].map(m=>m[1].replace(/<br\s*\/?\s*>/gi," "));
  assert.equal(headers.length,17);
- assert.deepEqual(headers.slice(9,15),["Other Forecasts","Release Final","Revised Actual","PSD AI Forecast","PSD Forecast Accuracy","Relevant Assets"]);
+ assert.deepEqual(headers,["PSD ID","CTRY","Time","Impact","Event","Frequency","Unit","Previous","Other Forecasts","Release Final","Revised Actual","PSD AI Forecast","PSD Forecast Accuracy","Category","Relevant Assets","Historical Data","Actions"]);
  const cols=[...html.match(/<colgroup>[\s\S]*?<\/colgroup>/)[0].matchAll(/<col class="([^"]+)">/g)].map(m=>m[1]);
  assert.equal(cols.length,17);
- assert.deepEqual(cols.slice(9,15),["ec-col-api-forecast","ec-col-actual","ec-col-revised","ec-col-ai-forecast","ec-col-forecast-accuracy","ec-col-assets"]);
+ assert.deepEqual(cols,["ec-col-psdid","ec-col-country","ec-col-time","ec-col-impact","ec-col-event","ec-col-frequency","ec-col-unit","ec-col-previous","ec-col-api-forecast","ec-col-actual","ec-col-revised","ec-col-ai-forecast","ec-col-forecast-accuracy","ec-col-category","ec-col-assets","ec-col-history","ec-col-actions"]);
  assert.equal([...html.matchAll(/colspan="17"/g)].length,3);assert.ok(!html.includes('colspan="16"'));
  const row=html.slice(html.indexOf('<tr class="${d && !eventUpcoming'),html.indexOf('</tr>`;',html.indexOf('<tr class="${d && !eventUpcoming')));
  assert.equal([...row.matchAll(/<td(?:\s|>)/g)].length,17);
- const order=["CalendarData.apiForecast(e)","actualClass(e)","CalendarData.revisedActual(e)","formatAiForecast(aiValue)","CalendarData.formatForecastAccuracy(e,retainedAi)","ec-assets-cell"].map(x=>row.indexOf(x));
+ const order=["formatValue(e.psdid)","ec-country-cell","eventTimeText(e)","impactLabel(e)","ec-event-link","formatValue(e.frequency)","ec-unit-cell","formatValue(e.previous)","CalendarData.apiForecast(e)","actualClass(e)","CalendarData.revisedActual(e)","formatAiForecast(aiValue)","CalendarData.formatForecastAccuracy(e,retainedAi)","ec-category-cell","ec-assets-cell"].map(x=>row.indexOf(x));
  assert.ok(order.every((x,i)=>x>=0&&(i===0||x>order[i-1])));
 });
 test("clean forecast display retains research disclosure",()=>{assert.ok(!html.includes("ec-experimental-indicator"));assert.ok(html.includes("Research AI Forecast"));assert.ok(watch.includes("Research AI Forecast"));assert.ok(html.includes("accuracy and source vintage are not certified"));assert.ok(watch.includes("accuracy is not certified"));});
  test("forecast display uses three decimals without modifying source values",()=>{for(const [v,out] of [[5.2016,"5.202"],[0.4132,"0.413"],[0,"0.000"],[-1.2349,"-1.235"],["3.6","3.600"],[1398000,"1398000.000"],[null,"—"],[undefined,"—"],["","—"]])assert.equal(C.formatAiForecast(v),out);const e=read();assert.equal(C.formatAiForecast(C.experimentalAiPrediction(e)),"12.500");assert.equal(C.experimentalAiPrediction(e),12.5);assert.equal(C.aiPrediction(e),null);});
-test("versioned assets invalidate prior JavaScript cache",()=>{assert.ok(html.includes("calendar-data-v5.js?v=10-accuracy-bands"));
+test("versioned assets invalidate prior JavaScript cache",()=>{assert.ok(html.includes("calendar-data-v5.js?v=11-archive-match"));
  assert.ok(panel.includes("calendar-data-v5.js?v=9-live-refresh"));assert.ok(panel.includes("watchlist-economic-events.js?v=8-forecast-display"));});
 test("standalone and inline JavaScript parses",()=>{new vm.Script(source);new vm.Script(watch);
  for(const s of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi))
@@ -172,6 +172,11 @@ test("retained archive matches exact event, period, schedule and unit; CSV uses 
  assert.equal(C.retainedForecast({...e,actual:null},pairs),null);
  assert.equal(C.retainedForecast({...e,actual:101},pairs),null);
  assert.equal(C.retainedForecast({...e,ai_prediction:0},pairs),null);
+ const published=C.readAccuracyArchive({...d,pairs:[{...p,kind:"PUBLISHED"}]},"2026");
+ assert.equal(C.retainedForecast(e,published),95);
+ assert.equal(C.retainedForecast({...e,unit:"%"},published),null);
+ assert.equal(C.formatForecastAccuracy({...e,ai_prediction:""},C.retainedForecast({...e,ai_prediction:""},published)),"95.00%");
+ assert.equal(C.retainedForecast({...e,scheduled_at:null},published),null);
  assert.throws(()=>C.readAccuracyArchive({...d,pairs:[p,p]},"2026"));
  assert.throws(()=>C.readAccuracyArchive({...d,pairs:[{...p,stored_at:scheduled}]},"2026"));
  assert.throws(()=>C.readAccuracyArchive({...d,complete:false},"2026"));
