@@ -89,13 +89,13 @@
   return pairs;
  }
  function retainedForecast(event,pairs){
-  if(numericForecastValue(event?.actual)===null||aiPrediction(event)!=null)return null;
+  if(numericForecastValue(event?.actual)===null||numericForecastValue(aiPrediction(event))!==null)return null;
   const p=pairs?.get(event.psdid+":"+event.event_id);
-  if(!p||p.kind!=="RETAINED_RESEARCH"||p.day!==(event.native_day??event.day)||p.reference!==event.reference||p.unit!==event.unit||numericForecastValue(p.actual)!==numericForecastValue(event.actual)||Date.parse(p.scheduled_at)!==Date.parse(event.scheduled_at))return null;
+  if(!p||!["RETAINED_RESEARCH","PUBLISHED"].includes(p.kind)||p.day!==(event.native_day??event.day)||p.reference!==event.reference||p.unit!==event.unit||numericForecastValue(p.actual)!==numericForecastValue(event.actual)||Date.parse(p.scheduled_at)!==Date.parse(event.scheduled_at))return null;
   return p.ai_prediction;
  }
  function forecastAccuracy(event,retained=null){
-  const actual=numericForecastValue(event?.actual),forecast=numericForecastValue(aiPrediction(event)??retained);
+  const actual=numericForecastValue(event?.actual),forecast=(numericForecastValue(aiPrediction(event))??numericForecastValue(retained));
   if(actual===null||forecast===null)return null;
   // Relative error is undefined for a nonzero forecast against zero. Explicit
   // scoring convention: exact zero/zero = 100%; otherwise zero actual = 0%.
