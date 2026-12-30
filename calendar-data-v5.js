@@ -101,7 +101,7 @@
   // scoring convention: exact zero/zero = 100%; otherwise zero actual = 0%.
   const error=actual===0?(forecast===0?0:Infinity):Math.abs(forecast-actual)/Math.abs(actual)*100;
   const accuracy=Math.max(0,100-error);
-  const band=[5,10,15,20].findIndex(limit=>error<=limit+1e-9);
+  const band=[10,20,30,40,50].findIndex(limit=>error<=limit+1e-9);
   return {accuracy,error,band};
  }
  function formatForecastAccuracy(event,retained=null){
@@ -118,7 +118,7 @@
    if(records.has(key)&&records.get(key).signature!==signature)conflicts.add(key);
    else if(!records.has(key))records.set(key,{signature,score});
   }
-  const bands=[0,0,0,0];let total=0,below=0,unscored=0;
+  const bands=[0,0,0,0,0];let total=0,below=0,unscored=0;
   for(const [key,{score}] of records){
    if(conflicts.has(key)||!score){unscored++;continue;}
    total++;if(score.band<0)below++;else bands[score.band]++;
