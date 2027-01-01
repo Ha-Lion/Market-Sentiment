@@ -2831,12 +2831,16 @@
       }
     }
 
-    // One small, independent archive read, never a full-year calendar download.
+    // Current-year scoring and visible historical pairs are independent archive reads.
     const FORECAST_YTD_REFRESH_MS=60000;
-    let forecastYtdRequest=null,forecastYtdLastAttempt=0,forecastYtdYear="",forecastYtdResult=null;
+    let forecastYtdRequest=null,forecastYtdYear="",forecastYtdResult=null;
+    const forecastArchives=new Map(),forecastArchiveAttempts=new Map();
     let forecastAccuracyPairs=new Map();
     function resetForecastYtdRequest(){
-      if(forecastYtdRequest){forecastYtdRequest.abort();forecastYtdRequest=null;forecastYtdLastAttempt=0;}
+      if(forecastYtdRequest){
+        const request=forecastYtdRequest;forecastYtdRequest=null;request.controller.abort();
+        for(const year of request.years)forecastArchiveAttempts.delete(year);
+      }
     }
     function paintForecastYtd(result,note){
       const formatYtdCount=n=>result?(result.total>0?(100*n/result.total).toFixed(1)+"%":"—")+" / QTY:"+n:"— / QTY:—";
@@ -2850,35 +2854,68 @@
         ribbon.setAttribute("aria-label","Year-to-date forecast accuracy. "+note);
       }
     }
+    function publishForecastPairs(){
+      const next=new Map(),conflicts=new Set();
+      for(const archive of forecastArchives.values())for(const [id,pair] of archive){
+        if(next.has(id)){next.delete(id);conflicts.add(id);}
+        else if(!conflicts.has(id))next.set(id,pair);
+      }
+      const changed=!CalendarData.sameRows([...forecastAccuracyPairs.values()],[...next.values()]);
+      forecastAccuracyPairs=next;
+      if(changed)render();
+    }
     async function refreshForecastYtd(force=false){
       if(calendarStopped||document.hidden||navigator.onLine===false)return;
       const today=new Date().toISOString().slice(0,10),year=today.slice(0,4),start=year+"-01-01";
+      // The archive partitions by native release day, not the selected display timezone.
+      // Only request years represented by the currently loaded events plus current YTD.
+      const years=new Set([year]);
+      for(const event of allEvents){
+        const day=event.native_day??event.day;
+        if(typeof day==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&day<=today)years.add(day.slice(0,4));
+      }
+      const key=[...years].sort().join(",");
+      if(forecastYtdRequest&&forecastYtdRequest.key!==key)resetForecastYtdRequest();
       if(forecastYtdYear!==year){
-        resetForecastYtdRequest();forecastYtdYear=year;forecastYtdResult=null;forecastYtdLastAttempt=0;
-        forecastAccuracyPairs=new Map();
+        forecastYtdYear=year;forecastYtdResult=null;
         document.getElementById("forecast-ytd-year").textContent=year;
         paintForecastYtd(null,"Loading retained forecast/actual pairs");
       }
-      if(forecastYtdRequest||(!force&&Date.now()-forecastYtdLastAttempt<FORECAST_YTD_REFRESH_MS))return;
-      const controller=new AbortController();forecastYtdRequest=controller;forecastYtdLastAttempt=Date.now();
+      // Bound retained archives to the current YTD and displayed native years.
+      for(const y of forecastArchives.keys())if(!years.has(y))forecastArchives.delete(y);
+      for(const y of forecastArchiveAttempts.keys())if(!years.has(y))forecastArchiveAttempts.delete(y);
+      if(forecastYtdRequest)return;
+      const due=[...years].filter(y=>force||!forecastArchiveAttempts.has(y)||Date.now()-forecastArchiveAttempts.get(y)>=FORECAST_YTD_REFRESH_MS);
+      if(!due.length){publishForecastPairs();return;}
+      const controller=new AbortController(),request={controller,years:due,key};
+      forecastYtdRequest=request;
+      for(const y of due)forecastArchiveAttempts.set(y,Date.now());
       const timer=setTimeout(()=>controller.abort(),15000);
       try{
-        const response=await fetch(FEED_URL,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"psd_forecast_accuracy_v1",year}),signal:controller.signal,cache:"no-store"});
-        if(!response.ok)throw Error("Archive HTTP "+response.status);
-        const data=await response.json();
-        if(forecastYtdRequest!==controller||controller.signal.aborted)return;
-        const next=CalendarData.readAccuracyArchive(data,year);
-        const result=CalendarData.forecastYtdSummary([...next.values()],start,today);
-        const changed=!CalendarData.sameRows([...forecastAccuracyPairs.values()],[...next.values()]);
-        forecastAccuracyPairs=next;forecastYtdResult=result;
-        paintForecastYtd(result,(result.total?result.total+" evaluated · "+result.below+" below 50%":"No completed forecast/actual pairs yet")+" · retained records · research not certified");
-        if(changed)render();
-      }catch(err){
-        if(forecastYtdRequest===controller){
-          paintForecastYtd(forecastYtdResult,forecastYtdResult?"YTD refresh unavailable · previous counts shown":"Accuracy archive unavailable");
-          console.warn("[Forecast YTD]",String(err));
+        const results=await Promise.allSettled(due.map(async y=>{
+          const response=await fetch(FEED_URL,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"psd_forecast_accuracy_v1",year:y}),signal:controller.signal,cache:"no-store"});
+          if(!response.ok)throw Error("Archive HTTP "+response.status);
+          return CalendarData.readAccuracyArchive(await response.json(),y);
+        }));
+        if(forecastYtdRequest!==request)return;
+        // Failure of one year cannot discard another year's verified archive.
+        for(let i=0;i<due.length;i++){
+          const y=due[i],result=results[i];
+          if(result.status==="fulfilled")forecastArchives.set(y,result.value);
+          else console.warn("[Forecast archive "+y+"]",String(result.reason));
         }
-      }finally{clearTimeout(timer);if(forecastYtdRequest===controller)forecastYtdRequest=null;}
+        if(due.includes(year)){
+          const current=forecastArchives.get(year);
+          if(results[due.indexOf(year)].status==="fulfilled"){
+            forecastYtdResult=CalendarData.forecastYtdSummary([...current.values()],start,today);
+            const result=forecastYtdResult;
+            paintForecastYtd(result,(result.total?result.total+" evaluated · "+result.below+" below 50%":"No completed forecast/actual pairs yet")+" · retained records · research not certified");
+          }else paintForecastYtd(forecastYtdResult,forecastYtdResult?"YTD refresh unavailable · previous counts shown":"Accuracy archive unavailable");
+        }
+        publishForecastPairs();
+      }catch(err){
+        if(forecastYtdRequest===request)console.warn("[Forecast archive rendering]",String(err));
+      }finally{clearTimeout(timer);if(forecastYtdRequest===request)forecastYtdRequest=null;}
     }
 
     // A single, coherent snapshot controller. Cache is scoped to the exact query;

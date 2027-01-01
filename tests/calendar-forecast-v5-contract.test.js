@@ -186,3 +186,58 @@ test("retained archive matches exact event, period, schedule and unit; CSV uses 
 });
 
 console.log(n+" Kaggle V5 forecast integration tests PASS (offline only).");
+
+(async()=>{
+ const region=html.slice(html.indexOf("    const FORECAST_YTD_REFRESH_MS="),html.indexOf("    // A single, coherent snapshot controller."));
+ assert.ok(region.includes("refreshForecastYtd"));
+ const yearPair=(year,monthDay,id)=>({
+  psdid:"US6017",event_id:id.repeat(64),day:year+"-"+monthDay,reference:"2026-11",unit:"K",
+  scheduled_at:year+"-"+monthDay+"T13:30:00Z",actual:100,ai_prediction:95,
+  kind:"RETAINED_RESEARCH",stored_at:year+"-01-01T00:00:00Z",snapshot_cutoff_utc:year+"-01-01T00:00:00Z"
+ });
+ const dec=yearPair("2026","12-31","a"),jan=yearPair("2027","01-01","b");
+ const records={"2026":[dec],"2027":[]};
+ const archive=year=>({contract:"psd-forecast-accuracy/1",year,complete:true,as_of:"2027-01-01T18:00:00Z",pairs:records[year]});
+ const row=p=>({...p,ai_prediction:null,native_day:p.day});
+ const labels={},calls=[],errors=new Set();
+ let clock=Date.parse("2027-01-01T18:00:00Z"), deferred=null;
+ class FakeDate extends Date{constructor(...args){super(...(args.length?args:[clock]));}static now(){return clock;}}
+ const ctx={calendarStopped:false,document:{hidden:false,getElementById:id=>labels[id]??={},querySelector:()=>null},navigator:{onLine:true},Date:FakeDate,allEvents:[row(dec),row(jan)],AbortController,setTimeout,clearTimeout,FEED_URL:"fixture",CalendarData:C,render:()=>{},console:{warn:()=>{}},
+  fetch:async(_,options)=>{const {year}=JSON.parse(options.body);calls.push(year);
+    if(deferred&&year==="2026"){await deferred.promise;}
+    if(errors.has(year))throw Error("fixture failure");
+    return {ok:true,json:async()=>archive(year)};}
+ };
+ vm.runInNewContext(region+"\nthis.refresh=refreshForecastYtd;this.pairs=()=>forecastAccuracyPairs;this.cache=()=>forecastArchives;this.result=()=>forecastYtdResult;",ctx);
+ await ctx.refresh();
+ assert.deepEqual(calls,["2027","2026"]);
+ assert.equal(C.retainedForecast(row(dec),ctx.pairs()),95);
+ assert.equal(ctx.result().total,0);
+ assert.equal(labels["forecast-ytd-year"].textContent,"2027");
+ console.log("PASS Dec 2026 row retained while 2027 YTD is zero");
+ await ctx.refresh();assert.equal(calls.length,2);
+ console.log("PASS individual archive refresh throttling");
+ records["2027"]=[jan];errors.add("2026");await ctx.refresh(true);
+ assert.equal(ctx.result().total,1);assert.equal(C.retainedForecast(row(dec),ctx.pairs()),95);
+ assert.equal(C.retainedForecast(row(jan),ctx.pairs()),95);
+ console.log("PASS historical failure preserves cached forecast and current YTD");
+ errors.clear();errors.add("2027");await ctx.refresh(true);
+ assert.equal(ctx.result().total,1);assert.equal(C.retainedForecast(row(dec),ctx.pairs()),95);
+ assert.match(labels["forecast-ytd-note"].textContent,/previous counts/);
+ console.log("PASS current-year failure preserves previous YTD and historical forecast");
+ errors.clear();ctx.allEvents=[row(jan)];await ctx.refresh();
+ assert.equal(ctx.cache().size,1);assert.equal(C.retainedForecast(row(dec),ctx.pairs()),null);
+ console.log("PASS navigating away drops unneeded historical archive");
+ ctx.allEvents=[row(dec)];let resolve;deferred={promise:new Promise(r=>resolve=r)};
+ const older=ctx.refresh();ctx.allEvents=[row(jan)];await ctx.refresh();resolve();await older;
+ assert.equal(ctx.cache().size,1);assert.equal(C.retainedForecast(row(dec),ctx.pairs()),null);
+ console.log("PASS superseded historical response cannot repopulate current view");
+ deferred=null;ctx.allEvents=[row(dec)];await ctx.refresh();
+ assert.equal(C.retainedForecast(row(dec),ctx.pairs()),95);assert.equal(ctx.result().total,1);
+ console.log("PASS navigating back requests historical year independently of YTD throttle");
+ clock=Date.parse("2028-01-01T18:00:00Z");records["2028"]=[];ctx.allEvents=[row(jan)];
+ await ctx.refresh();assert.equal(ctx.result().total,0);assert.equal(labels["forecast-ytd-year"].textContent,"2028");
+ assert.equal(C.retainedForecast(row(jan),ctx.pairs()),95);
+ console.log("PASS next year rollover works without hardcoded years");
+ console.log("8 year-transition runtime checks PASS.");
+})().catch(err=>{console.error(err);process.exitCode=1;});
