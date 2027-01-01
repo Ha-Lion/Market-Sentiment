@@ -86,7 +86,7 @@
 
   function addDays(d,n){
     const x=new Date(d);
-    x.setDate(x.getDate()+n);
+    x.setUTCDate(x.getUTCDate()+n);
     return x;
   }
 
