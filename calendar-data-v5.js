@@ -81,7 +81,9 @@
       numericForecastValue(p.actual)===null||numericForecastValue(p.ai_prediction)===null||
       !["RETAINED_RESEARCH","PUBLISHED"].includes(p.kind))throw Error("Invalid forecast accuracy pair");
    const release=Date.parse(p.scheduled_at),saved=Date.parse(p.stored_at),cutoff=Date.parse(p.snapshot_cutoff_utc);
-   if(p.kind==="RETAINED_RESEARCH"&&(!Number.isFinite(release)||!Number.isFinite(saved)||!Number.isFinite(cutoff)||cutoff>saved||saved>=release||!Number.isFinite(Date.parse(data.as_of))||release>Date.parse(data.as_of)))throw Error("Invalid pre-release forecast vintage");
+   const asOf=Date.parse(data.as_of);
+   if(!Number.isFinite(release)||!Number.isFinite(saved)||!Number.isFinite(asOf)||saved>=release||release>asOf)throw Error("Invalid forecast vintage");
+   if(p.kind==="RETAINED_RESEARCH"&&(!Number.isFinite(cutoff)||cutoff>saved))throw Error("Invalid research forecast vintage");
    const key=p.psdid+":"+p.event_id;
    if(pairs.has(key))throw Error("Duplicate forecast accuracy pair");
    pairs.set(key,p);

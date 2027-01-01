@@ -59,9 +59,10 @@ test("Calendar has 17 aligned columns in the requested order",()=>{
  assert.ok(order.every((x,i)=>x>=0&&(i===0||x>order[i-1])));
 });
 test("clean forecast display retains research disclosure",()=>{assert.ok(!html.includes("ec-experimental-indicator"));assert.ok(html.includes("Research AI Forecast"));assert.ok(watch.includes("Research AI Forecast"));assert.ok(html.includes("accuracy and source vintage are not certified"));assert.ok(watch.includes("accuracy is not certified"));});
+test("Watchlist uses the Calendar saved timezone for week and event time",()=>{assert.ok(watch.includes("psd-economic-calendar-settings-v1"));assert.ok(watch.includes("calendar_settings?.timezone"));assert.ok(watch.includes('timeZone:watchlistTimezone'));assert.ok(watch.includes("await watchlistTimezoneReady"));});
  test("forecast display uses three decimals without modifying source values",()=>{for(const [v,out] of [[5.2016,"5.202"],[0.4132,"0.413"],[0,"0.000"],[-1.2349,"-1.235"],["3.6","3.600"],[1398000,"1398000.000"],[null,"—"],[undefined,"—"],["","—"]])assert.equal(C.formatAiForecast(v),out);const e=read();assert.equal(C.formatAiForecast(C.experimentalAiPrediction(e)),"12.500");assert.equal(C.experimentalAiPrediction(e),12.5);assert.equal(C.aiPrediction(e),null);});
 test("versioned assets invalidate prior JavaScript cache",()=>{assert.ok(html.includes("calendar-data-v5.js?v=11-archive-match"));
- assert.ok(panel.includes("calendar-data-v5.js?v=9-live-refresh"));assert.ok(panel.includes("watchlist-economic-events.js?v=8-forecast-display"));});
+ assert.ok(panel.includes("calendar-data-v5.js?v=9-live-refresh"));assert.ok(panel.includes("watchlist-economic-events.js?v=9-calendar-timezone"));});
 test("standalone and inline JavaScript parses",()=>{new vm.Script(source);new vm.Script(watch);
  for(const s of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi))
   if(s[1].trim()&&!/application\/ld\+json/i.test(s[0].split(">")[0]))new vm.Script(s[1]);
@@ -183,6 +184,18 @@ test("retained archive matches exact event, period, schedule and unit; CSV uses 
  csvContext.forecastAccuracyPairs=pairs;
  try{const [headers,row]=csv([e]);assert.equal(row[headers.indexOf("PSD AI Forecast")],"95");assert.equal(row[headers.indexOf("Forecast Accuracy")],"95.00%");assert.equal(JSON.parse(row[headers.indexOf("Raw Feed Record")]).ai_prediction,null);}
  finally{csvContext.forecastAccuracyPairs=new Map();}
+});
+
+test("late PUBLISHED and RETAINED_RESEARCH forecasts are rejected",()=>{
+ const scheduled="2026-12-10T13:30:00Z",eventDay="2026-12-10";
+ const p={...event,day:eventDay,scheduled_at:scheduled,actual:100,ai_prediction:95,
+  stored_at:"2026-12-09T12:00:00Z",snapshot_cutoff_utc:"2026-12-09T11:00:00Z"};
+ const d={contract:"psd-forecast-accuracy/1",year:"2026",complete:true,as_of:"2026-12-14T13:30:00Z",pairs:[p]};
+ for(const kind of ["PUBLISHED","RETAINED_RESEARCH"]){
+  for(const stored_at of [scheduled,"2026-12-10T13:30:01Z"]){
+   assert.throws(()=>C.readAccuracyArchive({...d,pairs:[{...p,kind,stored_at}]},"2026"));
+  }
+ }
 });
 
 console.log(n+" Kaggle V5 forecast integration tests PASS (offline only).");

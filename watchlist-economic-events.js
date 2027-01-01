@@ -15,6 +15,50 @@
 
   let weeklyFeedPromise=null,weeklyCache=null,weeklyKey=null,modalSequence=0;
   const WEEKLY_TTL=60000;
+  const CALENDAR_SETTINGS_CACHE_KEY="psd-economic-calendar-settings-v1";
+  const DEFAULT_WATCHLIST_TIMEZONE="America/New_York";
+  let watchlistTimezone=DEFAULT_WATCHLIST_TIMEZONE;
+
+  function validTimezone(timezone){
+    if(typeof timezone!=="string")return false;
+    try{Intl.DateTimeFormat("en-US",{timeZone:timezone}).format(new Date());return true;}catch(_err){return false;}
+  }
+
+  function readCachedWatchlistTimezone(){
+    try{
+      const cached=JSON.parse(localStorage.getItem(CALENDAR_SETTINGS_CACHE_KEY)||"null");
+      const timezone=cached?.settings?.timezone;
+      if(validTimezone(timezone))watchlistTimezone=timezone;
+    }catch(_err){}
+  }
+  readCachedWatchlistTimezone();
+
+  async function resolveWatchlistTimezone(){
+    const client=window.psdSupabase;
+    if(!client?.auth||!client.from)return watchlistTimezone;
+    try{
+      const sessionResult=await client.auth.getSession();
+      const session=sessionResult?.data?.session;
+      if(!session)return watchlistTimezone;
+      const result=await client.from("user_preferences").select("dashboard_layout").eq("user_id",session.user.id).maybeSingle();
+      if(!result.error){
+        const timezone=result.data?.dashboard_layout?.calendar_settings?.timezone;
+        if(validTimezone(timezone)){
+          watchlistTimezone=timezone;
+          try{
+            const cached=JSON.parse(localStorage.getItem(CALENDAR_SETTINGS_CACHE_KEY)||"null");
+            localStorage.setItem(CALENDAR_SETTINGS_CACHE_KEY,JSON.stringify({
+              ...(cached&&typeof cached==="object"?cached:{}),
+              saved_at:cached?.saved_at||Date.now(),
+              settings:{...(cached?.settings&&typeof cached.settings==="object"?cached.settings:{}),timezone}
+            }));
+          }catch(_err){}
+        }
+      }
+    }catch(_err){}
+    return watchlistTimezone;
+  }
+  const watchlistTimezoneReady=resolveWatchlistTimezone();
 
   function esc(v){
     return String(v??"").replace(/[&<>"']/g,c=>({
@@ -23,14 +67,21 @@
   }
 
   function pad(n){return String(n).padStart(2,"0");}
-  function ymd(d){return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;}
+  function ymd(d){
+    if(!(d instanceof Date)||Number.isNaN(d.getTime()))return "";
+    const parts=new Intl.DateTimeFormat("en-US",{timeZone:watchlistTimezone,year:"numeric",month:"2-digit",day:"2-digit"})
+      .formatToParts(d);
+    const get=type=>parts.find(part=>part.type===type)?.value||"";
+    return `${get("year")}-${get("month")}-${get("day")}`;
+  }
 
   function startOfWeek(d){
-    const x=new Date(d);
-    x.setHours(12,0,0,0);
-    const day=x.getDay();
-    x.setDate(x.getDate()-(day===0?6:day-1));
-    return x;
+    const iso=ymd(d);
+    if(!iso)return new Date();
+    const noon=new Date(iso+"T12:00:00Z");
+    const weekday=noon.getUTCDay();
+    noon.setUTCDate(noon.getUTCDate()-(weekday===0?6:weekday-1));
+    return noon;
   }
 
   function addDays(d,n){
@@ -75,7 +126,8 @@
       month:"short",
       day:"numeric",
       hour:"numeric",
-      minute:"2-digit"
+      minute:"2-digit",
+      timeZone:watchlistTimezone
     }).format(d);
   }
 
@@ -217,6 +269,7 @@
   }
 
   async function getWeeklyFeed(){
+    await watchlistTimezoneReady;
     const start=startOfWeek(new Date()),end=addDays(start,6),key=ymd(start)+"/"+ymd(end);
     if(weeklyCache?.key===key&&Date.now()-weeklyCache.at<WEEKLY_TTL)return weeklyCache.data;
     if(weeklyFeedPromise&&weeklyKey===key)return weeklyFeedPromise;
