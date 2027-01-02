@@ -82,7 +82,39 @@ async function test(name,fn){
     assert.equal(calls[0].options.cache,"no-cache");
   });
 
-  console.log("4 data-access history tests passed.");
+  await test("page-scoped sentiment history is shared without collapsing distinct requests",async()=>{
+    const calls=[];
+    const api=adapter(async(url,options)=>{
+      calls.push({url,options});
+      return response({requested:url});
+    });
+
+    const first=api.loadSentimentHistory({pageScope:true,cache:"no-cache"});
+    const second=api.loadSentimentHistory({pageScope:true,cache:"no-cache"});
+    const [firstData,secondData]=await Promise.all([first,second]);
+    assert.equal(calls.length,1);
+    assert.strictEqual(firstData,secondData);
+    assert.strictEqual(await api.loadSentimentHistory({pageScope:true,cache:"no-cache"}),firstData);
+
+    await api.loadSentimentHistory({pageScope:true,cache:"no-store"});
+    await api.loadSentimentHistory({pageScope:true,cacheBust:true,cache:"no-cache"});
+    assert.equal(calls.length,3);
+    assert.notEqual(calls[1].options.cache,calls[0].options.cache);
+    assert.match(calls[2].url,/sentiment_history\.json\?v=/);
+
+    const isolatedCalls=[];
+    const isolatedApi=adapter(async(url,options)=>{
+      isolatedCalls.push({url,options});
+      return response({requested:url});
+    });
+    await Promise.all([
+      isolatedApi.loadSentimentHistory({pageScope:true,signal:new AbortController().signal}),
+      isolatedApi.loadSentimentHistory({pageScope:true,signal:new AbortController().signal})
+    ]);
+    assert.equal(isolatedCalls.length,2);
+  });
+
+  console.log("5 data-access history tests passed.");
 })().catch(error=>{
   console.error(error);
   process.exitCode=1;

@@ -3551,7 +3551,7 @@
     async function loadHistory(){
       try{
         const payload=window.PSDDataV2?.loadSentimentHistory
-          ? await window.PSDDataV2.loadSentimentHistory({cache:"no-cache"})
+          ? await window.PSDDataV2.loadSentimentHistory({cache:"no-cache",pageScope:true})
           : await fetchJSON("sentiment_history.json");
         state.raw=normalizePayload(payload);
         state.hourly=normalizeHourlyPayload(payload);
@@ -3560,8 +3560,8 @@
         state.raw=[];
         state.hourly=[];
       }
-      await loadDrivers();
       render();
+      void loadDrivers().then(renderDrivers);
     }
 
     bindControls();
@@ -3762,7 +3762,7 @@
 
     const selected = new Set(["us","global"]);
     let historyData = null;
-    let dashboardData = null;
+    let statusData = null;
     let resizeTimer = null;
 
     const finite = v => Number.isFinite(Number(v));
@@ -4710,7 +4710,7 @@
       drawChart("xxChartMonthly","xxEmptyMonthly",sets.monthly,"monthly");
 
       const hasEurope=[...sets.hourly,...sets.daily].some(p=>Number.isFinite(p.europe));
-      const currentEurope=num(dashboardData?.regional_pulse?.europe?.score);
+      const currentEurope=num(statusData?.regional_pulse?.europe?.score);
       const status=document.getElementById("xxHistoryStatus");
       if(status){
         if(hasEurope) status.textContent="Global, U.S.A. and Europe historical PSI available.";
@@ -4744,17 +4744,18 @@
         if(!window.PSDDataV2?.loadSentimentHistory){
           throw new Error("Parallel V2 data-access layer is unavailable.");
         }
-        const [historyPayload,dashboardPayload]=await Promise.all([
-          window.PSDDataV2.loadSentimentHistory({cacheBust:true,cache:"no-store"}),
-          window.PSDDataV2.loadDashboardDataLegacy({cacheBust:true,cache:"no-store",required:false})
-        ]);
+        const statusPromise=window.PSDDataV2.fetchJson("status.json",{required:false,cache:"no-cache"})
+          .catch(error=>{
+            console.warn("status.json unavailable for the current Europe score",error);
+            return null;
+          });
+        const historyPayload=await window.PSDDataV2.loadSentimentHistory({cache:"no-cache",pageScope:true});
 
         historyData=historyPayload;
-        if(dashboardPayload) dashboardData=dashboardPayload;
         window.__PSD_HISTORY_DATA_AUDIT__={
           adapterVersion:window.PSDDataV2.VERSION,
           history:"sentiment_history.json",
-          dashboardLegacy:dashboardPayload ? "dashboard_data.json" : null
+          status:null
         };
 
         bindControls();
@@ -4765,6 +4766,13 @@
         const themeObserver=new MutationObserver(()=>setTimeout(syncHistoryTheme,20));
         themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:["class","data-theme"]});
         themeObserver.observe(document.body,{attributes:true,attributeFilter:["class","data-theme"]});
+
+        void statusPromise.then(statusPayload=>{
+          if(!statusPayload) return;
+          statusData=statusPayload;
+          window.__PSD_HISTORY_DATA_AUDIT__.status="status.json";
+          render();
+        });
       }catch(err){
         console.error("Historical lab load failed:",err);
         const status=document.getElementById("xxHistoryStatus");
